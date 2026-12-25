@@ -1,0 +1,15 @@
+# Nur zusätzlich zu compose.staging.yml. Der Webdienst erhält keinen Zielmount.
+services:
+  web:
+    environment:
+      REVIEWED_ENABLED: "true"
+  writer:
+    environment:
+      REVIEWED_ENABLED: "true"
+    volumes:
+      - type: bind
+        source: /volume1/photo/pdc_reviewed
+        target: /reviewed
+        read_only: false
+        bind:
+          create_host_path: false

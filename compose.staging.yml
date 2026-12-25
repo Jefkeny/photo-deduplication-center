@@ -1,0 +1,12 @@
+# Deliberate opt-in only: NOT for /photo, /homes, or other Synology Photos roots.
+services:
+  writer:
+    environment:
+      LIBRARY_MODE: staging
+    volumes:
+      - type: bind
+        source: "${STAGING_PHOTO_DIR:?Isolierten Importpfad setzen}"
+        target: /photos
+        read_only: false
+        bind:
+          create_host_path: false

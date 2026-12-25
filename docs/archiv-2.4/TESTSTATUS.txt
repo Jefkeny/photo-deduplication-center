@@ -1,0 +1,438 @@
+Photo Deduplication Center 2.4.0 LAN
+Prüfprotokoll vom 25. Dezember 2026
+
+Ausgangspaket Photo_Deduplication_Center_DS920plus_v2.3.0_LAN.zip
+SHA-256 bc42b41381a125e295ce1791f9cf860c0aa44e0188b6bdcadc3610ae1a0c7037
+
+Linux x86-64, unprivilegierter Benutzer, lokale CPU, temporäre Datenbanken
+und generierte Bilder. Keine privaten Fotos und kein Zugriff auf eine NAS.
+
+136 automatisierte Tests bestanden. Darin sind 29 Fälle für 2.4 enthalten.
+Die angezeigten Ablehnungen und Ausnahmen gehören zu negativen Testfällen.
+Bei den 13 simulierten Installationsprüfungen stehen 0 für Erfolg und 1 für
+die erwartete Ablehnung einer unsicheren oder fehlerhaften Konfiguration.
+Auch die vier Startskriptfälle verwenden simulierte Antworten.
+30 Konfigurationsprüfungen mit Compose 2.20.1 und 2.40.3 zusammen.
+
+Die Anwendungsdienste liefen direkt unter Linux. Gunicorn war über Loopback
+erreichbar. Der Writer übertrug generierte Bilder in temporäre Zielordner.
+Die Docker-Mountprüfung war dafür deaktiviert, wie im Protokoll zu sehen.
+Auf der NAS CHECK_MOUNTS aktiviert lassen. Kein verfügbarer Docker-Daemon,
+kein Image-Build oder Containerstart und kein Test auf Synology DSM.
+Offen bleiben insbesondere ACLs, Synology Photos, reale Last, der DSM-
+Protokollreiter, native Smartphone-Browser und andere CPU-Architekturen.
+Die Prüfung der installierten Abhängigkeiten umfasst pip check. Ein neues
+Sicherheitsaudit aller Pakete war nicht Gegenstand dieses Tests.
+
+Wiederholbare Kernprüfungen im entpackten Projekt unter Linux mit installierten
+Abhängigkeiten, nicht als root, ohne produktive Konfigurationswerte
+
+  export MODEL_DIR="$PWD/models" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+  python -m pip check
+  python scripts/fetch_models.py --root models
+  python -m pdc selftest
+  python -m unittest discover -s tests -v
+  python scripts/smoke-linux.py
+  python scripts/benchmark-reviewed.py
+
+Die folgenden Abschnitte enthalten Ausgaben der einzelnen Prüfläufe.
+Die zusätzlichen Browser-, Upgrade- und Compose-Testrahmen liefen außerhalb
+des Projekts. Für die Abnahme auf der DS920+ siehe docs/ABNAHME.md.
+
+========================================================================
+1. Laufzeit, Modellprüfsummen, Selbsttest und Quellcode
+========================================================================
+Python 3.12.16
+No broken requirements found.
+3 Modell-SHA-256-Werte geprüft
+BRISQUE + MobileNetV2 + pHash + Farbe: OK
+All checks passed!
+30 files already formatted
+2.4.0
+
+========================================================================
+2. Automatische Tests einschließlich erwarteter Ablehnungen
+========================================================================
+test_auto_allowlist (test_pdc.PDC.test_auto_allowlist) ... ok
+test_auto_cross_folder_denied (test_pdc.PDC.test_auto_cross_folder_denied) ... ok
+test_changed_keeper_refused (test_pdc.PDC.test_changed_keeper_refused) ... Auftrag 1 abgelehnt (ValueError)
+ok
+test_changed_source_refused (test_pdc.PDC.test_changed_source_refused) ... Auftrag 1 abgelehnt (ValueError)
+ok
+test_copy_failure_keeps_original (test_pdc.PDC.test_copy_failure_keeps_original) ... Auftrag 1 abgelehnt (OSError)
+ok
+test_dry_run (test_pdc.PDC.test_dry_run) ... Auftrag 1 abgelehnt (RuntimeError)
+ok
+test_exact_cache_and_manual_restore (test_pdc.PDC.test_exact_cache_and_manual_restore) ... ok
+test_exclude_synology_system_dirs_and_links (test_pdc.PDC.test_exclude_synology_system_dirs_and_links) ... ok
+test_ignored_persist (test_pdc.PDC.test_ignored_persist) ... ok
+test_interrupted_journal (test_pdc.PDC.test_interrupted_journal) ... Auftrag 1 abgelehnt (OSError)
+ok
+test_no_auto_on_incomplete_scan (test_pdc.PDC.test_no_auto_on_incomplete_scan) ... ok
+test_restore_collision (test_pdc.PDC.test_restore_collision) ... Auftrag 2 abgelehnt (FileExistsError)
+ok
+test_sharpness_and_resize_hash (test_pdc.PDC.test_sharpness_and_resize_hash) ... ok
+test_sidecar_and_protection (test_pdc.PDC.test_sidecar_and_protection) ... Auftrag 1 abgelehnt (ValueError)
+Auftrag 2 abgelehnt (ValueError)
+ok
+test_visual_and_manual (test_pdc.PDC.test_visual_and_manual) ... ok
+test_web_auth_csrf_preview (test_pdc.PDC.test_web_auth_csrf_preview) ... ok
+test_activity_renewal_and_absolute_expiry (test_sessions.SessionTests.test_activity_renewal_and_absolute_expiry) ... ok
+test_bounded_store_and_parallel_tabs (test_sessions.SessionTests.test_bounded_store_and_parallel_tabs) ... ok
+test_duplicate_fields_and_invalid_login_form (test_sessions.SessionTests.test_duplicate_fields_and_invalid_login_form) ... ok
+test_idle_configuration_bounds (test_sessions.SessionTests.test_idle_configuration_bounds) ... ok
+test_lifetime_and_status_requests (test_sessions.SessionTests.test_lifetime_and_status_requests) ... ok
+test_login_csrf_expiry_and_cookie_rotation (test_sessions.SessionTests.test_login_csrf_expiry_and_cookie_rotation) ... ok
+test_login_limit_and_recovery (test_sessions.SessionTests.test_login_limit_and_recovery) ... ok
+test_logout_revokes_the_server_session (test_sessions.SessionTests.test_logout_revokes_the_server_session) ... ok
+test_no_session_cross_talk (test_sessions.SessionTests.test_no_session_cross_talk) ... ok
+test_private_routes_need_session (test_sessions.SessionTests.test_private_routes_need_session) ... ok
+test_public_page_is_not_browser_basic_auth (test_sessions.SessionTests.test_public_page_is_not_browser_basic_auth) ... ok
+test_secret_file_rotation_and_worker_restart (test_sessions.SessionTests.test_secret_file_rotation_and_worker_restart) ... ok
+test_secure_cookie_and_protocol_required (test_sessions.SessionTests.test_secure_cookie_and_protocol_required) ... ok
+test_session_host_and_cookie_options (test_sessions.SessionTests.test_session_host_and_cookie_options) ... ok
+test_wrong_credentials_and_unchanged_response (test_sessions.SessionTests.test_wrong_credentials_and_unchanged_response) ... ok
+test_binding_errors_fail_before_database (test_startup.StartupChecks.test_binding_errors_fail_before_database) ... ok
+test_broken_settings_do_not_echo_raw_values (test_startup.StartupChecks.test_broken_settings_do_not_echo_raw_values) ... ok
+test_database_newer_than_application (test_startup.StartupChecks.test_database_newer_than_application) ... ok
+test_health_ready_only_once_after_success (test_startup.StartupChecks.test_health_ready_only_once_after_success) ... ok
+test_heartbeat_failure_has_no_ready_message (test_startup.StartupChecks.test_heartbeat_failure_has_no_ready_message) ... ok
+test_library_mismatch (test_startup.StartupChecks.test_library_mismatch) ... ok
+test_log_flushed_before_blocking_schema_lock (test_startup.StartupChecks.test_log_flushed_before_blocking_schema_lock) ... ok
+test_mount_protection_is_reported (test_startup.StartupChecks.test_mount_protection_is_reported) ... ok
+test_recovery_pause_heartbeat_and_quiet_healthcheck (test_startup.StartupChecks.test_recovery_pause_heartbeat_and_quiet_healthcheck) ... ok
+test_secret_file_and_placeholder (test_startup.StartupChecks.test_secret_file_and_placeholder) ... ok
+test_web_preflight_steps_and_redaction (test_startup.StartupChecks.test_web_preflight_steps_and_redaction) ... ok
+test_v2_auth_throttle (test_v2.V2.test_v2_auth_throttle) ... ok
+test_v2_color_collision_rejected (test_v2.V2.test_v2_color_collision_rejected) ... ok
+test_v2_confirm_required (test_v2.V2.test_v2_confirm_required) ... ok
+test_v2_db_migration_and_backup (test_v2.V2.test_v2_db_migration_and_backup) ... ok
+test_v2_different_stem_companion_block (test_v2.V2.test_v2_different_stem_companion_block) ... Auftrag 1 abgelehnt (ValueError)
+ok
+test_v2_event_bound (test_v2.V2.test_v2_event_bound) ... ok
+test_v2_geometry (test_v2.V2.test_v2_geometry) ... ok
+test_v2_group_three_exact (test_v2.V2.test_v2_group_three_exact) ... ok
+test_v2_health_and_preview (test_v2.V2.test_v2_health_and_preview) ... ok
+test_v2_history_prunes_only_transient_records (test_v2.V2.test_v2_history_prunes_only_transient_records) ... ok
+test_v2_identity_mismatch (test_v2.V2.test_v2_identity_mismatch) ... ok
+test_v2_managed_copy_only (test_v2.V2.test_v2_managed_copy_only) ... ok
+test_v2_ml_cosine_guard (test_v2.V2.test_v2_ml_cosine_guard) ... ok
+test_v2_multiframe_safe (test_v2.V2.test_v2_multiframe_safe) ... ok
+test_v2_outbox_only_allowed (test_v2.V2.test_v2_outbox_only_allowed) ... ok
+test_v2_pause_resume (test_v2.V2.test_v2_pause_resume) ... ok
+test_v2_race_does_not_destroy_replacement (test_v2.V2.test_v2_race_does_not_destroy_replacement) ... Auftrag 1 abgelehnt (ValueError)
+ok
+test_v2_real_v1_schema_columns (test_v2.V2.test_v2_real_v1_schema_columns) ... ok
+test_v2_recover_held (test_v2.V2.test_v2_recover_held) ... ok
+test_v2_resume_dense_candidates (test_v2.V2.test_v2_resume_dense_candidates) ... ok
+test_v2_retry_failed_decode (test_v2.V2.test_v2_retry_failed_decode) ... ok
+test_v2_runtime_root_and_marker (test_v2.V2.test_v2_runtime_root_and_marker) ... ok
+test_v2_staging_inode_and_backup_preserved (test_v2.V2.test_v2_staging_inode_and_backup_preserved) ... ok
+test_v2_symlink_parent_denied (test_v2.V2.test_v2_symlink_parent_denied) ... ok
+v21_codecs (test_v21.V21.v21_codecs) ... ok
+v21_compare_retry (test_v21.V21.v21_compare_retry) ... Bildvergleich unterbrochen. Quelldateien erneut prüfen.
+ok
+v21_confirm_binding (test_v21.V21.v21_confirm_binding) ... ok
+v21_duplicate_features_cached (test_v21.V21.v21_duplicate_features_cached) ... ok
+v21_duplicate_fields (test_v21.V21.v21_duplicate_fields) ... ok
+v21_expiry (test_v21.V21.v21_expiry) ... ok
+v21_hardlink_protected (test_v21.V21.v21_hardlink_protected) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v21_high_density_resume_on_change (test_v21.V21.v21_high_density_resume_on_change) ... ok
+v21_ignored_keeper_change (test_v21.V21.v21_ignored_keeper_change) ... ok
+v21_invalid_setting (test_v21.V21.v21_invalid_setting) ... ok
+v21_job_expiry (test_v21.V21.v21_job_expiry) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v21_low_space (test_v21.V21.v21_low_space) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v21_marker_rechecked (test_v21.V21.v21_marker_rechecked) ... Auftrag 1 abgelehnt (RuntimeError)
+ok
+v21_missing_writer (test_v21.V21.v21_missing_writer) ... ok
+v21_ml_only_requires_geometry (test_v21.V21.v21_ml_only_requires_geometry) ... ok
+v21_mode_change_rejected (test_v21.V21.v21_mode_change_rejected) ... ok
+v21_model_failure_aborts (test_v21.V21.v21_model_failure_aborts) ... ok
+v21_new_scan_cancels (test_v21.V21.v21_new_scan_cancels) ... ok
+v21_newer_db_blocked (test_v21.V21.v21_newer_db_blocked) ... ok
+v21_no_export_without_opt_in (test_v21.V21.v21_no_export_without_opt_in) ... ok
+v21_notifier_boundaries (test_v21.V21.v21_notifier_boundaries) ... ok
+v21_one_use_after_cancel (test_v21.V21.v21_one_use_after_cancel) ... ok
+v21_paused_writes (test_v21.V21.v21_paused_writes) ... ok
+v21_policy_change (test_v21.V21.v21_policy_change) ... Auftrag 1 abgelehnt (RuntimeError)
+ok
+v21_preselection_matches_reference (test_v21.V21.v21_preselection_matches_reference) ... ok
+v21_readonly_and_overlap (test_v21.V21.v21_readonly_and_overlap) ... ok
+v21_rep_changed_after_rename (test_v21.V21.v21_rep_changed_after_rename) ... ok
+v21_restore_backup_check (test_v21.V21.v21_restore_backup_check) ... Auftrag 2 abgelehnt (ValueError)
+ok
+v21_restore_unsafe_journal (test_v21.V21.v21_restore_unsafe_journal) ... Auftrag 2 abgelehnt (ValueError)
+ok
+v21_sqlite_fallback (test_v21.V21.v21_sqlite_fallback) ... ok
+v21_strict_decode (test_v21.V21.v21_strict_decode) ... ok
+v21_threshold_changed (test_v21.V21.v21_threshold_changed) ... ok
+v21_truncated_and_empty (test_v21.V21.v21_truncated_and_empty) ... Auftrag 1 abgelehnt (ValueError)
+Auftrag 2 abgelehnt (UnidentifiedImageError)
+ok
+v21_unapproved_write (test_v21.V21.v21_unapproved_write) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v21_upload_minimum_age (test_v21.V21.v21_upload_minimum_age) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v21_valid_confirmation_roundtrip (test_v21.V21.v21_valid_confirmation_roundtrip) ... ok
+v21_vector_spill (test_v21.V21.v21_vector_spill) ... ok
+v21_visual_incremental (test_v21.V21.v21_visual_incremental) ... ok
+v21_visual_open_limit (test_v21.V21.v21_visual_open_limit) ... ok
+v21_visual_time_budget (test_v21.V21.v21_visual_time_budget) ... ok
+v21_writer_tamper (test_v21.V21.v21_writer_tamper) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v24_ambiguous_similar_neutral (test_v24.V24.v24_ambiguous_similar_neutral) ... ok
+v24_block_stale_or_partial_or_error (test_v24.V24.v24_block_stale_or_partial_or_error) ... ok
+v24_collision_during_publish (test_v24.V24.v24_collision_during_publish) ... Auftrag 1 abgelehnt (FileExistsError)
+ok
+v24_completed_library_and_transfer_details (test_v24.V24.v24_completed_library_and_transfer_details) ... ok
+v24_confirm_rescan_invalidates (test_v24.V24.v24_confirm_rescan_invalidates) ... ok
+v24_confirmation_one_use_and_tamper (test_v24.V24.v24_confirmation_one_use_and_tamper) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v24_export_complete_set_vs_managed (test_v24.V24.v24_export_complete_set_vs_managed) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v24_full_delivery_preserves_bytes_and_mtime (test_v24.V24.v24_full_delivery_preserves_bytes_and_mtime) ... ok
+v24_hide_secret_from_log (test_v24.V24.v24_hide_secret_from_log) ... ok
+v24_interruption_after_publish (test_v24.V24.v24_interruption_after_publish) ... Auftrag 1 abgelehnt (OSError)
+ok
+v24_logging_and_rotation (test_v24.V24.v24_logging_and_rotation) ... ok
+v24_marker_during_copy (test_v24.V24.v24_marker_during_copy) ... Auftrag 1 abgelehnt (RuntimeError)
+ok
+v24_multiple_nested_folders_and_protected (test_v24.V24.v24_multiple_nested_folders_and_protected) ... ok
+v24_no_export_from_managed_or_without_optin (test_v24.V24.v24_no_export_from_managed_or_without_optin) ... ok
+v24_only_full_no_open_pairs (test_v24.V24.v24_only_full_no_open_pairs) ... ok
+v24_pause_at_checkpoint (test_v24.V24.v24_pause_at_checkpoint) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v24_png_and_webp (test_v24.V24.v24_png_and_webp) ... ok
+v24_preview_and_color_rules (test_v24.V24.v24_preview_and_color_rules) ... ok
+v24_quarantine_then_refresh_then_export (test_v24.V24.v24_quarantine_then_refresh_then_export) ... ok
+v24_refuse_collision_before_first_file (test_v24.V24.v24_refuse_collision_before_first_file) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v24_reject_changed_target (test_v24.V24.v24_reject_changed_target) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v24_reject_invalid_folders (test_v24.V24.v24_reject_invalid_folders) ... ok
+v24_reject_new_files_or_changed_source (test_v24.V24.v24_reject_new_files_or_changed_source) ... Auftrag 1 abgelehnt (ValueError)
+Auftrag 2 abgelehnt (ValueError)
+ok
+v24_reject_target_changed_after_publishing (test_v24.V24.v24_reject_target_changed_after_publishing) ... Auftrag 1 abgelehnt (ValueError)
+ok
+v24_restart_rechecks_finished_without_repeating (test_v24.V24.v24_restart_rechecks_finished_without_repeating) ... ok
+v24_session_csrf_and_selection (test_v24.V24.v24_session_csrf_and_selection) ... ok
+v24_sidecar_and_space (test_v24.V24.v24_sidecar_and_space) ... Auftrag 1 abgelehnt (ValueError)
+Auftrag 2 abgelehnt (ValueError)
+ok
+v24_staging_marker_and_age (test_v24.V24.v24_staging_marker_and_age) ... Auftrag 1 abgelehnt (ValueError)
+Auftrag 2 abgelehnt (ValueError)
+Auftrag 3 abgelehnt (RuntimeError)
+ok
+v24_symlink_destination_denied (test_v24.V24.v24_symlink_destination_denied) ... Auftrag 1 abgelehnt (NotADirectoryError)
+ok
+
+----------------------------------------------------------------------
+Ran 136 tests in 8.271s
+
+OK
+
+========================================================================
+3. Lokaler Anwendungstest mit Gunicorn und Scanner
+========================================================================
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [START] Initialisierung beginnt.
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [BEGINN] RECHTE · Benutzer- und Gruppenkennung prüfen
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [OK] RECHTE · 0 ms
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [BEGINN] KONFIG · Dienstkonfiguration und Grenzwerte prüfen
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [OK] KONFIG · 0 ms
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [BEGINN] SCHUTZ · Betriebsart, Schreibfreigaben und geschützte Ordner prüfen
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [WARNUNG] Mountprüfung deaktiviert. Für den NAS-Betrieb CHECK_MOUNTS aktivieren.
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [OK] SCHUTZ · 0 ms
+2026-12-25T01:02:25.326+01:00 [PDC 2.4.0] [scanner] [BEGINN] SCAN-MODULE · OpenCV, Bilddecoder und Vergleichsfunktionen laden
+2026-12-25T01:02:25.347+01:00 [PDC 2.4.0] [web] [START] Initialisierung beginnt.
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [BEGINN] NETZ · NAS-Adresse, Port und optionale Container-IP prüfen
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [OK] NETZ · 0 ms
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [BEGINN] RECHTE · Benutzer- und Gruppenkennung prüfen
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [OK] RECHTE · 0 ms
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [BEGINN] KONFIG · Dienstkonfiguration und Grenzwerte prüfen
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [OK] KONFIG · 0 ms
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [BEGINN] SCHUTZ · Betriebsart, Schreibfreigaben und geschützte Ordner prüfen
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [WARNUNG] Mountprüfung deaktiviert. Für den NAS-Betrieb CHECK_MOUNTS aktivieren.
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [OK] SCHUTZ · 0 ms
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [BEGINN] DB-SPERRE · Auf exklusive Schemasperre warten
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [OK] DB-SPERRE · 0 ms
+2026-12-25T01:02:25.348+01:00 [PDC 2.4.0] [web] [BEGINN] DB-SCHEMA · SQLite öffnen und Schema 4 prüfen
+2026-12-25T01:02:25.352+01:00 [PDC 2.4.0] [web] [OK] DB-SCHEMA · 4 ms
+2026-12-25T01:02:25.352+01:00 [PDC 2.4.0] [web] [BEGINN] BIBLIOTHEK · Identität und Betriebsart der Bibliothek abgleichen
+2026-12-25T01:02:25.352+01:00 [PDC 2.4.0] [web] [OK] BIBLIOTHEK · 0 ms
+2026-12-25T01:02:25.352+01:00 [PDC 2.4.0] [web] [BEGINN] DB-TEST · SQLite-Integrität mit quick_check prüfen und Transaktion abschließen
+2026-12-25T01:02:25.353+01:00 [PDC 2.4.0] [web] [OK] DB-TEST · 1 ms
+2026-12-25T01:02:25.354+01:00 [PDC 2.4.0] [web] [BEGINN] WEB-MODULE · Webanwendung und Bilddecoder laden
+2026-12-25T01:02:25.443+01:00 [PDC 2.4.0] [scanner] [OK] SCAN-MODULE · 116 ms
+2026-12-25T01:02:25.443+01:00 [PDC 2.4.0] [scanner] [BEGINN] DB-SPERRE · Auf exklusive Schemasperre warten
+2026-12-25T01:02:25.443+01:00 [PDC 2.4.0] [scanner] [OK] DB-SPERRE · 0 ms
+2026-12-25T01:02:25.443+01:00 [PDC 2.4.0] [scanner] [BEGINN] DB-SCHEMA · SQLite öffnen und Schema 4 prüfen
+2026-12-25T01:02:25.444+01:00 [PDC 2.4.0] [scanner] [OK] DB-SCHEMA · 1 ms
+2026-12-25T01:02:25.444+01:00 [PDC 2.4.0] [scanner] [BEGINN] BIBLIOTHEK · Identität und Betriebsart der Bibliothek abgleichen
+2026-12-25T01:02:25.444+01:00 [PDC 2.4.0] [scanner] [OK] BIBLIOTHEK · 0 ms
+2026-12-25T01:02:25.444+01:00 [PDC 2.4.0] [scanner] [BEGINN] DB-TEST · SQLite-Integrität mit quick_check prüfen und Transaktion abschließen
+2026-12-25T01:02:25.445+01:00 [PDC 2.4.0] [scanner] [OK] DB-TEST · 0 ms
+2026-12-25T01:02:25.445+01:00 [PDC 2.4.0] [scanner] [BEGINN] ZEITPLAN · Stunde und Wochentag des Scans prüfen
+2026-12-25T01:02:25.445+01:00 [PDC 2.4.0] [scanner] [OK] ZEITPLAN · 0 ms
+2026-12-25T01:02:25.445+01:00 [PDC 2.4.0] [scanner] [BEGINN] AUFTRÄGE · Unterbrochene Scanaufträge erneut einreihen
+2026-12-25T01:02:25.445+01:00 [PDC 2.4.0] [scanner] [OK] AUFTRÄGE · 0 ms
+2026-12-25T01:02:25.445+01:00 [PDC 2.4.0] [scanner] [BEGINN] HEARTBEAT · Erstes Lebenszeichen im Datenverzeichnis schreiben
+2026-12-25T01:02:25.445+01:00 [PDC 2.4.0] [scanner] [OK] HEARTBEAT · 0 ms
+2026-12-25T01:02:25.445+01:00 [PDC 2.4.0] [scanner] [BEREIT] Zeitplan täglich ab 23:00 Uhr, Vollscan So. Erneut eingereihte Scans · 0. Modelle werden beim Vollscan geladen.
+2026-12-25T01:02:25.446+01:00 [PDC 2.4.0] [scanner] [WARTEN] Kein Auftrag fällig. Warte auf Zeitplan oder manuellen Scan.
+2026-12-25T01:02:25.473+01:00 [PDC 2.4.0] [web] [OK] WEB-MODULE · 120 ms
+2026-12-25T01:02:25.473+01:00 [PDC 2.4.0] [web] [BEGINN] ANMELDUNG · Lokale Anmeldekonfiguration prüfen
+2026-12-25T01:02:25.474+01:00 [PDC 2.4.0] [web] [OK] ANMELDUNG · 0 ms
+2026-12-25T01:02:25.474+01:00 [PDC 2.4.0] [web] [INFO] Vorprüfung beendet. Gunicorn kann starten.
+[2026-12-25 01:02:25 +0100] [737] [INFO] Starting gunicorn 27.0.1
+[2026-12-25 01:02:25 +0100] [737] [INFO] Listening at: http://127.0.0.1:45519 (737)
+[2026-12-25 01:02:25 +0100] [737] [INFO] Using worker: gthread
+[2026-12-25 01:02:25 +0100] [738] [INFO] Booting worker with pid: 738
+2026-12-25T01:02:25.627+01:00 [PDC 2.4.0] [web] [BEGINN] WORKER · Gunicorn-Worker lädt die Webanwendung
+2026-12-25T01:02:25.776+01:00 [PDC 2.4.0] [web] [OK] WORKER · 149 ms
+2026-12-25T01:02:25.776+01:00 [PDC 2.4.0] [web] [INFO] Webanwendung geladen. Warte auf erfolgreichen Aufruf von /health.
+2026-12-25T01:02:25.779+01:00 [PDC 2.4.0] [web] [BEREIT] GET /health erfolgreich. Zugriff auf den Index bestätigt.
+2026-12-25T01:02:35.450+01:00 [PDC 2.4.0] [scanner] [AUFTRAG] Scanauftrag übernommen. Warte auf die Verarbeitungssperre.
+2026-12-25 01:02:35,452 INFO pdc.scan: SCAN · Verarbeitungssperre erhalten. Vollscan gestartet.
+2026-12-25 01:02:35,453 INFO pdc.scan: MODELLE · Initialisiere BRISQUE und MobileNetV2 für den Vollscan.
+2026-12-25 01:02:35,548 INFO pdc.scan: MODELLE · Bildanalyse geladen.
+2026-12-25 01:02:35,683 INFO pdc.scan: 2 Dateien · 0 Cache · 1 analysiert · 1 exakte Paare · 0 Auto-Aufträge · 0 neue visuelle Paare · 0 Vergleiche · Fortsetzung nötig: False · 0 Lesefehler · 0 Analysefehler · 1 identische Analysen wiederverwendet
+2026-12-25T01:02:35.686+01:00 [PDC 2.4.0] [scanner] [WARTEN] Kein Auftrag fällig. Warte auf Zeitplan oder manuellen Scan.
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [START] Initialisierung beginnt.
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [BEGINN] RECHTE · Benutzer- und Gruppenkennung prüfen
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [OK] RECHTE · 0 ms
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [BEGINN] KONFIG · Dienstkonfiguration und Grenzwerte prüfen
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [OK] KONFIG · 0 ms
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [BEGINN] SCHUTZ · Betriebsart, Schreibfreigaben und geschützte Ordner prüfen
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [WARNUNG] Mountprüfung deaktiviert. Für den NAS-Betrieb CHECK_MOUNTS aktivieren.
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [OK] SCHUTZ · 0 ms
+2026-12-25T01:02:35.939+01:00 [PDC 2.4.0] [scanner] [BEGINN] SCAN-MODULE · OpenCV, Bilddecoder und Vergleichsfunktionen laden
+2026-12-25T01:02:36.053+01:00 [PDC 2.4.0] [scanner] [OK] SCAN-MODULE · 113 ms
+2026-12-25T01:02:36.053+01:00 [PDC 2.4.0] [scanner] [BEGINN] DB-SPERRE · Auf exklusive Schemasperre warten
+2026-12-25T01:02:36.053+01:00 [PDC 2.4.0] [scanner] [OK] DB-SPERRE · 0 ms
+2026-12-25T01:02:36.053+01:00 [PDC 2.4.0] [scanner] [BEGINN] DB-SCHEMA · SQLite öffnen und Schema 4 prüfen
+2026-12-25T01:02:36.054+01:00 [PDC 2.4.0] [scanner] [OK] DB-SCHEMA · 1 ms
+2026-12-25T01:02:36.054+01:00 [PDC 2.4.0] [scanner] [BEGINN] BIBLIOTHEK · Identität und Betriebsart der Bibliothek abgleichen
+2026-12-25T01:02:36.054+01:00 [PDC 2.4.0] [scanner] [OK] BIBLIOTHEK · 0 ms
+2026-12-25T01:02:36.054+01:00 [PDC 2.4.0] [scanner] [BEGINN] DB-TEST · SQLite-Integrität mit quick_check prüfen und Transaktion abschließen
+2026-12-25T01:02:36.055+01:00 [PDC 2.4.0] [scanner] [OK] DB-TEST · 0 ms
+2026-12-25T01:02:36.055+01:00 [PDC 2.4.0] [scanner] [BEGINN] ZEITPLAN · Stunde und Wochentag des Scans prüfen
+2026-12-25T01:02:36.055+01:00 [PDC 2.4.0] [scanner] [OK] ZEITPLAN · 0 ms
+2026-12-25T01:02:36.055+01:00 [PDC 2.4.0] [scanner] [BEGINN] AUFTRÄGE · Unterbrochene Scanaufträge erneut einreihen
+2026-12-25T01:02:36.055+01:00 [PDC 2.4.0] [scanner] [OK] AUFTRÄGE · 0 ms
+2026-12-25T01:02:36.055+01:00 [PDC 2.4.0] [scanner] [BEGINN] HEARTBEAT · Erstes Lebenszeichen im Datenverzeichnis schreiben
+2026-12-25T01:02:36.055+01:00 [PDC 2.4.0] [scanner] [OK] HEARTBEAT · 0 ms
+2026-12-25T01:02:36.055+01:00 [PDC 2.4.0] [scanner] [BEREIT] Zeitplan täglich ab 23:00 Uhr, Vollscan So. Erneut eingereihte Scans · 0. Modelle werden beim Vollscan geladen.
+2026-12-25T01:02:36.056+01:00 [PDC 2.4.0] [scanner] [AUFTRAG] Scanauftrag übernommen. Warte auf die Verarbeitungssperre.
+2026-12-25 01:02:36,057 INFO pdc.scan: SCAN · Verarbeitungssperre erhalten. Scan auf exakte Duplikate gestartet.
+2026-12-25 01:02:36,058 INFO pdc.scan: 2 Dateien · 2 Cache · 0 analysiert · 1 exakte Paare · 0 Auto-Aufträge · 0 Lesefehler · 0 Analysefehler · 0 identische Analysen wiederverwendet
+2026-12-25T01:02:36.059+01:00 [PDC 2.4.0] [scanner] [WARTEN] Kein Auftrag fällig. Warte auf Zeitplan oder manuellen Scan.
+[2026-12-25 01:02:36 +0100] [737] [INFO] Handling signal: term
+[2026-12-25 01:02:36 +0100] [738] [INFO] Worker exiting (pid: 738)
+[2026-12-25 01:02:36 +0100] [737] [INFO] Shutting down: Master
+OK · Gunicorn · Formular-Login · Abmeldung · CSRF · Vollscan · Modelle · Vorschau · 7 Ansichten · Scanner-Neustart · Cache · Dateiintegrität
+
+========================================================================
+4. Anmeldung und Browser
+========================================================================
+Chromium 158.0.8127.0
+GET /, Login-Fehler, Anmeldung, Passwortanzeige, Navigation, Logout, Zurück, HttpOnly und SameSite OK. Keine Fremdaufrufe. 5 Viewports OK.
+An- und Abmeldung ohne JavaScript OK
+Automatische Rückkehr zur Anmeldung nach 60.5 s und serverseitiger Ablauf OK
+
+========================================================================
+5. Staging mit Weboberfläche und Writer
+========================================================================
+Vergleich am Desktop, Zoom 1,5, Farbränder und beide großen Vorschauen OK.
+Touch-Emulation 390 × 844 und 844 × 390, beide Fotos übereinander, kein horizontales Überlaufen.
+Staging per Browser: Sperre bei offenem Paar, Auswahl, Abbruch, Bestätigung, echtes Verschieben im Testordner und drei Dienstprotokolle OK. Keine Fremdaufrufe.
+Zweiter Vollscan und Übergabe aller übrigen Fotos. Index konsistent, bereits übertragene Bilder unverändert.
+
+========================================================================
+6. Zwei Dateisysteme, Compose-Vorlagen und Simulation des Startskripts
+========================================================================
+Verschiedene Linux-Dateisysteme · zwei generierte JPEG-Bilder, Inhalt, Zeitstempel, Quellordner und Journal OK
+Compose 2.20.1 Staging-Vorlage und Startkonfiguration ohne Writer OK
+Compose 2.20.1 Staging-Vorlage und Startkonfiguration mit Writer OK
+Compose 2.40.3 Staging-Vorlage und Startkonfiguration ohne Writer OK
+Compose 2.40.3 Staging-Vorlage und Startkonfiguration mit Writer OK
+Startskript · simulierte Docker-Antworten · ok erwarteter Status 0
+Startskript · simulierte Docker-Antworten · insecure erwarteter Status 1
+Startskript · simulierte Docker-Antworten · extra erwarteter Status 1
+Startskript · simulierte Docker-Antworten · bad erwarteter Status 1
+
+========================================================================
+7. Compose-Auflösung und lokale HTTP-/HTTPS-Prüfungen
+========================================================================
+Compose 2.20.1 Basis ok 192.168.10.2:8096 pdc
+Compose 2.20.1 Bestehende .env ohne IP ok 127.0.0.1:8096 pdc
+Compose 2.20.1 leere-IP ok 127.0.0.1:8096 pdc
+Compose 2.20.1 IP+Port variabel ok 192.168.178.44:8187 pdc
+Compose 2.20.1 Docker-IP ok 10.8.0.2:8096 pdc-extra
+Compose 2.20.1 Writer ok 192.168.10.2:8096 pdc
+Compose 2.20.1 Notifier ok 192.168.10.2:8096 pdc
+Compose 2.20.1 Staging ok 127.0.0.1:8097 pdc-staging
+Compose 2.20.1 Staging Übergabe ok 192.168.10.2:8097 pdc-staging
+Compose 2.20.1 Übergabe + TLS + Secrets ok 192.168.10.2:8097 pdc
+Compose 2.20.1 Logrotation ok 192.168.10.2:8096 pdc
+Compose 2.20.1 TLS ok 192.168.10.2:8096 pdc
+Compose 2.20.1 TLS+Profile ok 192.168.10.2:8096 pdc
+Compose 2.40.3 Basis ok 192.168.10.2:8096 pdc
+Compose 2.40.3 Bestehende .env ohne IP ok 127.0.0.1:8096 pdc
+Compose 2.40.3 leere-IP ok 127.0.0.1:8096 pdc
+Compose 2.40.3 IP+Port variabel ok 192.168.178.44:8187 pdc
+Compose 2.40.3 Docker-IP ok 10.8.0.2:8096 pdc-extra
+Compose 2.40.3 Writer ok 192.168.10.2:8096 pdc
+Compose 2.40.3 Notifier ok 192.168.10.2:8096 pdc
+Compose 2.40.3 Staging ok 127.0.0.1:8097 pdc-staging
+Compose 2.40.3 Staging Übergabe ok 192.168.10.2:8097 pdc-staging
+Compose 2.40.3 Übergabe + TLS + Secrets ok 192.168.10.2:8097 pdc
+Compose 2.40.3 Logrotation ok 192.168.10.2:8096 pdc
+Compose 2.40.3 TLS ok 192.168.10.2:8096 pdc
+Compose 2.40.3 TLS+Profile ok 192.168.10.2:8096 pdc
+Gunicorn http 3 Healthchecks, 1 Bereitschaftsmeldung, richtige Reihenfolge, keine Test-Geheimnisse oder Testpfade im Log
+Gunicorn http Formular, falsches Passwort, Login, Session-Cookie, Abmeldung und gesperrte Vorschau OK 
+7 Eingabefehler abgelehnt
+Gunicorn https 3 Healthchecks, 1 Bereitschaftsmeldung, richtige Reihenfolge, keine Test-Geheimnisse oder Testpfade im Log
+Gunicorn https Formular, falsches Passwort, Login, Session-Cookie, Abmeldung und gesperrte Vorschau OK Zertifikatsfehler abgelehnt
+
+========================================================================
+8. Simulierte Docker-Antworten für die Installationsprüfung
+========================================================================
+ok 0 
+nooptions 0 
+static 0 
+badstatic 1 PDC-Prüfung fehlgeschlagen. Container-IP weicht von 172.23.0.8 ab
+internal 1 PDC-Prüfung fehlgeschlagen. Netz pdc erfordert Bridge mit Internal=false und IPv4-NAT. Gefunden bridge true nat
+driver 1 PDC-Prüfung fehlgeschlagen. Netz pdc erfordert Bridge mit Internal=false und IPv4-NAT. Gefunden macvlan false nat
+routed 1 PDC-Prüfung fehlgeschlagen. Netz pdc erfordert Bridge mit Internal=false und IPv4-NAT. Gefunden bridge false routed
+wrong 1 PDC-Prüfung fehlgeschlagen. Unerwartetes Netzwerk other;
+missing 1 PDC-Prüfung fehlgeschlagen. Portbindung fehlt oder weicht von 192.168.10.2:8096 ab. Gefunden
+wildcard 1 PDC-Prüfung fehlgeschlagen. Portbindung fehlt oder weicht von 192.168.10.2:8096 ab. Gefunden 8080/tcp=0.0.0.0:8096;
+extra 1 PDC-Prüfung fehlgeschlagen. Portbindung fehlt oder weicht von 192.168.10.2:8096 ab. Gefunden 8080/tcp=192.168.10.2:8096;8081/tcp=192.168.10.2:8097;
+health 1 PDC-Prüfung fehlgeschlagen. Web-Healthcheck noch nicht erfolgreich. Nach dem Start abwarten und erneut prüfen.
+writable 1 PDC-Prüfung fehlgeschlagen. Fotomount von scanner muss nur lesbar sein
+
+========================================================================
+9. Übernahme synthetischer Bestände von 2.1 bis 2.3
+========================================================================
+2.1.0 schema 3 quick_check ok 2 Dateien · 0 Cache · 1 analysiert · 1 exakte Paare · 0 Auto-Aufträge · 0 neue visuelle Paare · 0 Vergleiche · Fortsetzung nötig: False · 0 Lesefehler · 0 Analysefehler
+2.4.0 schema 4 quick_check ok 2 Dateien · 2 Cache · 0 analysiert · 1 exakte Paare · 0 Auto-Aufträge · 0 neue visuelle Paare · 0 Vergleiche · Fortsetzung nötig: False · 0 Lesefehler · 0 Analysefehler
+2.1.0 -> 2.4.0 · Indexeinträge, Merkmalsvektoren, Paarentscheidung und Foto-Fingerabdrücke unverändert
+2.2.0 schema 3 quick_check ok 2 Dateien · 0 Cache · 1 analysiert · 1 exakte Paare · 0 Auto-Aufträge · 0 neue visuelle Paare · 0 Vergleiche · Fortsetzung nötig: False · 0 Lesefehler · 0 Analysefehler
+2.4.0 schema 4 quick_check ok 2 Dateien · 2 Cache · 0 analysiert · 1 exakte Paare · 0 Auto-Aufträge · 0 neue visuelle Paare · 0 Vergleiche · Fortsetzung nötig: False · 0 Lesefehler · 0 Analysefehler
+2.2.0 -> 2.4.0 · Indexeinträge, Merkmalsvektoren, Paarentscheidung und Foto-Fingerabdrücke unverändert
+2.3.0 schema 3 quick_check ok 2 Dateien · 0 Cache · 1 analysiert · 1 exakte Paare · 0 Auto-Aufträge · 0 neue visuelle Paare · 0 Vergleiche · Fortsetzung nötig: False · 0 Lesefehler · 0 Analysefehler
+2.4.0 schema 4 quick_check ok 2 Dateien · 2 Cache · 0 analysiert · 1 exakte Paare · 0 Auto-Aufträge · 0 neue visuelle Paare · 0 Vergleiche · Fortsetzung nötig: False · 0 Lesefehler · 0 Analysefehler
+2.3.0 -> 2.4.0 · Indexeinträge, Merkmalsvektoren, Paarentscheidung und Foto-Fingerabdrücke unverändert
+
+========================================================================
+10. Messung der Auswahl und Vorbereitung mit SQLite
+========================================================================
+100000 synthetische Indexeinträge · 1001 Ordner inkl. Import
+Ordnerliste 0.43 s · Vorschau 0.89 s · Übergabeplan 0.99 s
+Max. RSS des Testprozesses inkl. Aufbau 47.7 MiB
+Nur Metadaten unter Linux. Keine NAS-, Dateitransfer- oder Scanmessung.

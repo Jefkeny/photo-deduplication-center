@@ -1,0 +1,252 @@
+x-common: &common
+  image: photo-dedup-center:2.5.0
+  build:
+    context: .
+  user: "${PUID:?DSM Benutzer-ID setzen}:${PGID:?DSM Gruppen-ID setzen}"
+  restart: unless-stopped
+  pids_limit: 96
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=128m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  # DSM-Standardtreiber. Optionale Docker-Rotation in compose.json-logs.yml.
+x-policy: &policy
+  TZ: Europe/Berlin
+  PDC_HOME: /pdc-private
+  CHECK_MOUNTS: "true"
+  PHOTO_HOST: "${PHOTO_DIR:?Fotopfad setzen}"
+  DATA_HOST: "${DATA_DIR:?Datenpfad setzen}"
+  OUTBOX_HOST: "${OUTBOX_DIR:?Outbox-Pfad setzen}"
+  QUARANTINE_HOST: "${QUARANTINE_DIR:?Quarantänepfad setzen}"
+  STAGING_HOST: "${STAGING_PHOTO_DIR:-}"
+  NOTIFY_ENABLED: "${NOTIFY_ENABLED:-false}"
+  LIBRARY_ID: "${LIBRARY_ID:?Eindeutige Bibliotheks-ID setzen}"
+  LIBRARY_MODE: "${LIBRARY_MODE:-managed}"
+  STAGING_ACK: "${STAGING_ACK:-}"
+  WRITE_ENABLED: "${WRITE_ENABLED:-false}"
+  OUTBOX_ROOT: /outbox
+x-data: &data
+  type: bind
+  source: "${DATA_DIR:?Datenpfad setzen}"
+  target: /data
+  bind:
+    create_host_path: false
+x-photos: &photos
+  type: bind
+  source: "${PHOTO_DIR:?Fotopfad setzen}"
+  target: /photos
+  read_only: true
+  bind:
+    create_host_path: false
+x-outbox: &outbox
+  type: bind
+  source: "${OUTBOX_DIR:?Outbox-Pfad setzen}"
+  target: /outbox
+  bind:
+    create_host_path: false
+services:
+  scanner:
+    <<: *common
+    command: ["python", "-m", "pdc", "scanner"]
+    environment:
+      <<: *policy
+      SQLITE_TMPDIR: /data
+    volumes:
+      - *photos
+      - *data
+      - *outbox
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/options"
+        target: /pdc-private/options
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/jobs"
+        target: /pdc-private/jobs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_KEYS_DIR:?Schlüsselordner fehlt}/pdc_jobs"
+        target: /run/secrets/pdc_jobs
+        read_only: true
+        bind:
+          create_host_path: false
+    network_mode: none
+    # Ohne CFS-Quoten für alle Dienste. SCAN_CPUS hat in dieser Variante keine Wirkung.
+    mem_limit: ${SCAN_RAM:-4g}
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "-m", "pdc", "health", "scanner"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+  web:
+    <<: *common
+    # Host binding is distinct from Gunicorn's port inside the container.
+    command:
+      - sh
+      - -ec
+      - |
+        python -m pdc init-web
+        exec gunicorn --umask 0o077 --no-control-socket --bind 0.0.0.0:8080 --workers 1 --threads 2 --timeout 120 --keep-alive 3 --limit-request-line 4096 --limit-request-fields 40 --worker-tmp-dir /tmp pdc.wsgi:application
+    environment:
+      <<: *policy
+      WEB_BIND_IP: "${WEB_BIND_IP:-127.0.0.1}"
+      WEB_PORT: "${WEB_PORT:-8096}"
+      PDC_NETWORK: "${PDC_NETWORK:-pdc}"
+      PDC_CONTAINER_IP: "${PDC_CONTAINER_IP:-}"
+      HTTPS_REQUIRED: "${HTTPS_REQUIRED:-false}"
+      PUID: "${PUID:-}"
+      PGID: "${PGID:-}"
+      PDC_PROFILES: "${COMPOSE_PROFILES:-}"
+      PDC_TLS_CERT_PATH: "${PDC_TLS_CERT_PATH:-}"
+      PDC_TLS_KEY_PATH: "${PDC_TLS_KEY_PATH:-}"
+      PDC_TLS_NAME: "${PDC_TLS_NAME:-}"
+      CONFIG_HOST: "${PDC_CONFIG_DIR:-}"
+      KEYS_HOST: "${PDC_KEYS_DIR:-}"
+      SCAN_RAM: "${SCAN_RAM:-4g}"
+      FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+    volumes:
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/ui"
+        target: /pdc-private/ui
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/options"
+        target: /pdc-private/options
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/jobs"
+        target: /pdc-private/jobs
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/telegram"
+        target: /pdc-private/telegram
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_KEYS_DIR:?Schlüsselordner fehlt}/pdc_jobs"
+        target: /run/secrets/pdc_jobs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_KEYS_DIR:?Schlüsselordner fehlt}/pdc_telegram"
+        target: /run/secrets/pdc_telegram
+        read_only: true
+        bind:
+          create_host_path: false
+      - *photos
+      - *data
+      - type: bind
+        source: "${QUARANTINE_DIR:?Quarantänepfad setzen}"
+        target: /quarantine
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - target: 8080
+        published: "${WEB_PORT:-8096}"
+        host_ip: "${WEB_BIND_IP:-127.0.0.1}"
+        protocol: tcp
+    networks:
+      default:
+        ipv4_address: "${PDC_CONTAINER_IP:-}"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-m", "pdc", "health", "web"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+  writer:
+    <<: *common
+    profiles: [write]
+    command: ["python", "-m", "pdc", "writer"]
+    environment:
+      <<: *policy
+      SQLITE_TMPDIR: /data
+    volumes:
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/options"
+        target: /pdc-private/options
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/jobs"
+        target: /pdc-private/jobs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_KEYS_DIR:?Schlüsselordner fehlt}/pdc_jobs"
+        target: /run/secrets/pdc_jobs
+        read_only: true
+        bind:
+          create_host_path: false
+      - *photos
+      - *data
+      - *outbox
+      - type: bind
+        source: "${QUARANTINE_DIR:?Quarantänepfad setzen}"
+        target: /quarantine
+        bind:
+          create_host_path: false
+    network_mode: none
+    mem_limit: 1g
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "-m", "pdc", "health", "writer"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+  notifier:
+    <<: *common
+    profiles: [notify]
+    command: ["python", "-m", "pdc", "notify"]
+    environment:
+      TZ: Europe/Berlin
+      OUTBOX_ROOT: /outbox
+      NOTIFY_ENABLED: "${NOTIFY_ENABLED:-false}"
+      PDC_HOME: /pdc-private
+      LIBRARY_ID: "${LIBRARY_ID:?ID setzen}"
+      LIBRARY_MODE: "${LIBRARY_MODE:-managed}"
+    volumes:
+      - *outbox
+      - type: bind
+        source: "${PDC_CONFIG_DIR:?Einrichtung ausführen}/telegram"
+        target: /pdc-private/telegram
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDC_KEYS_DIR:?Schlüsselordner fehlt}/pdc_telegram"
+        target: /run/secrets/pdc_telegram
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [notify_out]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "python", "-m", "pdc", "health", "notify"]
+      interval: 90s
+      timeout: 10s
+      retries: 3
+networks:
+  default:
+    name: "${PDC_NETWORK:-pdc}"
+    external: true
+  notify_out:
+    driver: bridge

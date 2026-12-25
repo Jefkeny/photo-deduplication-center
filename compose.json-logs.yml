@@ -1,4 +1,4 @@
-# Optional statt des DSM-Standardtreibers. Die PDC-Protokolle bleiben zusätzlich verfügbar.
+# Optional statt des Docker-Standardtreibers. Die PDC-Protokolle bleiben zusätzlich verfügbar.
 x-logs: &logs
   driver: json-file
   options:

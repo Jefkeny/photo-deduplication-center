@@ -81,7 +81,7 @@ SCRIPT = """
 ALIASES = {
     "account": (
         "WEB_PASSWORD_PATH",
-        "Der Passwortprüfwert liegt im privaten Unterordner ui. Die frühere Passwortdatei wird nach der Übernahme nicht mehr benötigt.",
+        "PDC speichert im privaten Unterordner ui nur einen Prüfwert für dein Passwort.",
     ),
     "jobs": (
         "JOB_SECRET_PATH",
@@ -89,7 +89,7 @@ ALIASES = {
     ),
     "telegram": (
         "TELEGRAM_TOKEN_PATH",
-        "Die verschlüsselten Daten liegen in telegram. Ein alter Dateipfad ist nur bei der Übernahme nötig.",
+        "PDC speichert Bot-Token und Empfänger verschlüsselt im Unterordner telegram.",
     ),
 }
 
@@ -104,7 +104,7 @@ def finder():
         "telegram": {"TELEGRAM_CHAT_ID": "Telegram-Empfänger", "TELEGRAM_BOT_TOKEN": "Bot-Token"},
     }.items():
         choices.extend([(k, label, tab) for k, label in names.items()])
-        choices.append((ALIASES[tab][0], "Bisheriger Dateipfad", tab))
+        choices.append((ALIASES[tab][0], "Speicherort", tab))
     entries = "".join(
         f'<li><a href="/settings?tab={tab}#{"old" if k in ("WEB_PASSWORD_PATH", "TELEGRAM_TOKEN_PATH", "JOB_SECRET_PATH") else "f"}-{k}">{e(label)} <span>{k}</span></a></li>'
         for k, label, tab in choices
@@ -119,11 +119,11 @@ def finder():
 TIPS = {
     "view": "Hier passt du das Vergrößern von Bildern und die automatische Abmeldung an.",
     "schedule": "PDC prüft einmal täglich. Ist die Startzeit heute schon vorbei, kann der erste Scan gleich beginnen.",
-    "analysis": "Für deine ersten Durchläufe kannst du die voreingestellten Werte behalten. Verändere immer nur einen Wert und beobachte die NAS.",
+    "analysis": "Für deine ersten Durchläufe kannst du die voreingestellten Werte behalten. Verändere immer nur einen Wert und beobachte das System.",
     "rules": "Ordnernamen gelten ab dem Foto- oder Importordner. Trenne mehrere Namen mit einem Semikolon. Ein Ordner schließt seine Unterordner ein.",
     "account": "Verwende ein eigenes langes Passwort für PDC. Nach einer Änderung meldet PDC alle Geräte ab.",
     "jobs": "Mit diesem Schlüssel erkennen Scanner und Writer gültige Freigaben. PDC hat ihn bei der Einrichtung angelegt. Ändere ihn nur bei Bedarf und erst nach Abschluss aller Aufträge.",
-    "telegram": "Du brauchst einen eigenen Telegram-Bot. PDC kann kurze Statusmeldungen senden. Deine Fotos und ihre Pfade bleiben auf der NAS.",
+    "telegram": "Du brauchst einen eigenen Telegram-Bot. PDC kann kurze Statusmeldungen senden. Deine Fotos und ihre Pfade bleiben auf dem Server.",
     "docker": "Hier bereitest du den nächsten Start vor. PDC zeigt Änderungen vorab an. Der laufende Container behält seine Werte, bis du die Startdatei übernommen und das Projekt neu erstellt hast.",
 }
 MESSAGES = {
@@ -281,7 +281,7 @@ def deployment(csrf):
         + (" open" if n else "")
         + "><summary>Wie übernehme ich die Startdatei?</summary><ol>"
     )
-    t += "<li>Neue Ordner, Rechte und Netzwerk zuerst im DSM vorbereiten. Prüfe den Entwurf und die aktiven Werte.</li>"
+    t += "<li>Neue Ordner, Rechte und Netzwerk zuerst auf dem Server vorbereiten. Prüfe den Entwurf und die aktiven Werte.</li>"
     download = "pdc-staging.env" if staging else "pdc.env"
     t += f"<li>Die Datei <b>{download}</b> herunterladen. Alte Startdatei sichern. Die neue Datei im Projektordner als <b>{filename}</b> speichern. Der Download enthält keine Zugangsdaten.</li>"
     if proposed["PDC_TLS_CERT_PATH"]:
@@ -341,7 +341,7 @@ def render(env, tab, csrf, notice="", error=""):
         out += f'<p class="intro">{TIPS[tab]}</p>'
         if tab in ALIASES:
             alias, hint = ALIASES[tab]
-            out += f'<details id="old-{alias}"><summary>Wo liegen meine Zugangsdaten?</summary><p>{e(hint)}</p><p>Unter Docker und NAS siehst du die Speicherorte. Der alte Eintrag <code>{alias}</code> entfällt.</p></details>'
+            out += f'<details id="old-{alias}"><summary>Wo liegen meine Zugangsdaten?</summary><p>{e(hint)}</p><p>Unter Docker und NAS siehst du die Speicherorte. Gib keine Zugangsdaten in der Startdatei ein.</p></details>'
         if tab in S.PRIVATE and not S.protected_channel(env):
             out += '<div class="warn"><b>Geschützte Verbindung erforderlich</b><p>Öffne PDC über HTTPS oder einen lokalen SSH-Tunnel. Die Schritte findest du in docs/README.md unter „Sicher verbinden“. Zugangsdaten und Ordnerschutz lassen sich dann ändern.</p></div>'
             if tab == "rules":

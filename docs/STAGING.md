@@ -1,51 +1,45 @@
-# Geprüfte Fotos nach Synology Photos verschieben
+# Neue Fotos vor dem Import sortieren
 
-**PDC 2.5.0 · DS920+ · 25. Dezember 2026**
+**PDC 1.0.0** · [Zurück zur Übersicht](../README.md)
 
-In der Staging-Weboberfläche führt **Geprüfte Fotos** von der Ordnerauswahl zur Bestätigung. Erst dann darf der Writer die ausgewählten Bilder aus dem Import nach `/volume1/photo/pdc_reviewed` verschieben. Auch bei aktivierter automatischer Duplikatquarantäne erfolgt diese Übergabe ausschließlich auf ausdrückliche Bestätigung.
+Staging ist ein separater Arbeitsbereich für neue Fotos. Du kannst Duplikate aussortieren und danach die übrigen Bilder in deine Fotobibliothek verschieben. Wähle dafür alle freigegebenen Bilder oder einzelne Ordner. PDC zeigt vor der Bestätigung das Ziel und die Anzahl der Fotos an.
 
-Das bisherige Managed-Projekt bleibt auf seiner bisherigen Adresse, typischerweise Port 8096. Für Staging nutzt du ein eigenes Projekt, eine eigene Datenbank, eine eigene Bridge und beispielsweise Port 8097. Für das Update des Managed-Projekts gilt [README.md](README.md). **Die bisherige Managed-Instanz niemals auf Staging umschalten.**
+**Nutze für Staging ein eigenes Projekt.** Die reguläre Bibliothek bleibt im Lesemodus. Der Import braucht eigene Ordner, Einstellungen und Anmeldedaten. Die folgenden Beispiele verwenden Port 8097.
 
 ## 1. Ordner und Rechte einrichten
 
-Zuerst eine getrennte Sicherung mit geprüftem Wiederherstellungsweg vorhalten. Den ersten Test mit entbehrlichen Bildern und eindeutigen Ordnernamen durchführen. Die Übertragung schreibt echte neue Dateien in den gemeinsamen Bereich. Prüfe, wer diese Bilder dort sehen darf. Eine versehentliche Auswahl lässt sich nach einer erfolgreichen Übergabe nicht über die PDC-Quarantäne zurücknehmen.
+Zuerst eine getrennte Sicherung mit geprüftem Wiederherstellungsweg vorhalten. Den ersten Test mit entbehrlichen Bildern und eindeutigen Ordnernamen durchführen. Die Übertragung schreibt echte neue Dateien in die Fotobibliothek. Prüfe, wer diese Bilder dort sehen darf. Eine versehentliche Auswahl lässt sich nach einer erfolgreichen Übergabe nicht über die PDC-Quarantäne zurücknehmen.
 
-| Verzeichnis auf der NAS | Aufgabe |
+| Verzeichnis auf dem Server | Aufgabe |
 |---|---|
 | `/volume1/pdc-import-test/inbox` | Isolierter Staging-Bestand. Der Writer benötigt hier Lese- und Schreibrechte für Bewegungen. Web und Scanner bekommen diesen Ordner nur lesend. |
 | `/volume1/pdc-import-test/inbox/Import` | Hier zum Test zwei eigene Unterordner mit Bildkopien ablegen. |
 | `/volume1/pdc-import-test/data` | Eigene Datenbank, Protokolle und Lebenszeichen für alle drei Staging-Dienste. |
 | `/volume1/pdc-import-test/outbox` | Separate Ablage für Benachrichtigungen. Versand bleibt in der Vorlage aus. |
 | `/volume1/pdc-import-test/quarantine` | Separate Sicherung der aussortierten Duplikate. Der Writer schreibt, Web liest. |
-| **`/volume1/photo/pdc_reviewed`** | Vorher in File Station anlegen. Nur der Staging-Writer bekommt diesen zusätzlichen, beschreibbaren Mount. Keine Schreibrechte auf die gesamte Photos-Freigabe erteilen. |
+| **`/volume1/photo/pdc_reviewed`** | Vorher auf dem Server anlegen. Nur der Staging-Writer bekommt diesen zusätzlichen, beschreibbaren Mount. Keine Schreibrechte auf die gesamte Fotobibliothek erteilen. |
 
-Alle Ordner müssen real vorhanden und getrennt sein. Keine Symlinks oder zusätzlichen Untereinbindungen. Richte eine separate DSM-Dienstkennung mit den benötigten Rechten einschließlich Durchqueren der Elternordner ein. Der Writer muss im Ziel auch Dateien erstellen, temporäre Dateien umbenennen und Verzeichnisse anlegen können. Das Ziel ist fest in `compose.reviewed.yml` hinterlegt. Kein Benutzer kann es im Webformular ändern.
+Alle Ordner müssen real vorhanden und getrennt sein. Keine Symlinks oder zusätzlichen Untereinbindungen. Richte eine separate Benutzerkennung mit den benötigten Rechten einschließlich Durchqueren der Elternordner ein. Der Writer muss im Ziel auch Dateien erstellen, temporäre Dateien umbenennen und Verzeichnisse anlegen können. Das Ziel ist fest in `compose.reviewed.yml` hinterlegt. Kein Benutzer kann es im Webformular ändern.
 
-Während der Prüfung und Übergabe dürfen keine anderen Programme oder Benutzer den Import und die übertragenen Dateien ändern. Den Import aus Synology Photos, Drive, Synchronisationen und laufenden Uploads heraushalten. Die Vorgänge sind für einen abgeschlossenen Import vorgesehen. PDC schreibt nicht in interne Synology-Datenbanken. Eine Aufnahme in Photos, Albumzuordnungen und tatsächliche Sichtbarkeit hängen von DSM ab. Prüfe mit Testbildern die Indizierung und die Zugriffe der vorgesehenen Konten im gemeinsamen Bereich.
+Pausiere Uploads und Synchronisierungen. Während der Prüfung und Übergabe darf niemand die Dateien verändern. Prüfe danach, ob die Foto-App die Bilder anzeigt und die vorgesehenen Benutzer darauf zugreifen können. PDC überträgt keine Alben.
 
-## 2. Getrennte Instanz vorbereiten
+## 2. Eigenes Projekt vorbereiten
 
-Die Befehle in einer SSH-Sitzung im Ordner mit `docker-compose.yml` ausführen. Für die Beispiele gelten der Projektname `pdc-staging` und die ID `isolated-import-test`. Wer schon eine Staging-Instanz betreibt, wartet das Ende der aktuellen Aufträge ab, stoppt deren Dienste und sichert das vollständige Projekt einschließlich Datenbank, Import, versteckter Ordner, Quarantäne und Ziel. Bisherige Staging-ID, Pfade, Marker, Port und Schlüssel behalten. Bestehende Staging-Konfiguration und Marker bei einem Update nicht überschreiben.
-
-Bei einer neuen Staging-Instanz im Container Manager ein eigenes Bridge-Netz `pdc-staging` anlegen. Alternativ einmalig bei fehlendem Netzwerk ausführen.
+Verwende einen eigenen Projektordner mit den Dateien aus dem Repository. Wechsle im Terminal in diesen Ordner. Für die Beispiele gelten der Projektname `pdc-staging` und die Bibliothekskennung `isolated-import-test`. Erstelle das Netzwerk einmalig, falls es noch fehlt.
 
 ```sh
 sudo docker network create --driver bridge pdc-staging
 ```
 
-### Zugang und Startwerte
-
-Für diese Instanz `.env.staging` verwenden. Die Datei `.env` bleibt dem Managed-Projekt vorbehalten. Für eine vorhandene 2.4-Installation die frühere `.env.staging` **vorher geschützt sichern** und dann im Projektordner belassen. Die Übernahme liest das bisherige Passwort, den Auftragsschlüssel und die Einstellungen. Bei einer neuen Installation ohne bisherige Startdatei fragt das Programm das Dienstkonto, die NAS-Adresse und dein neues Passwort ab. Die Standardordner aus Abschnitt 1 müssen bereits vorhanden sein.
+Der Assistent erstellt `.env.staging`. Gib das Dienstkonto an und bestätige die vorgeschlagene Adresse `127.0.0.1`. Bestätige mit **JA** nur dann, wenn der Import wirklich getrennt ist und keine anderen Programme darauf zugreifen. Lege ein eigenes Passwort fest.
 
 ```sh
 sudo python3 -I scripts/einrichten.py --staging
 ```
 
-Wenn das geprüfte Image für 2.5.0 schon in Managed gebaut wurde, kannst du `--ohne-build` ergänzen. Den Einrichtungsbefehl nur beim Wechsel auf die neue Ablage oder bei der Erstinstallation ausführen. Die Datei `.env.staging.example` ist eine Referenz der Docker-Startwerte für eigene Pfade. Vorlagen enthalten keine Passwörter oder Auftragsschlüssel.
+Die Vorlage `.env.staging.example` enthält die Standardpfade. Einstellungen und Schlüssel liegen in `/volume1/docker/pdc-staging-config` und `/volume1/docker/pdc-staging-keys`. Sichere sie getrennt.
 
-PDC legt die Einstellungen im privaten Ordner `/volume1/docker/pdc-staging-config` und die Schlüssel in `/volume1/docker/pdc-staging-keys` ab. Prüfe für beide die effektiven DSM-Berechtigungen des Dienstkontos. Getrennt sichern. Die Schlüssel und Einstellungen dürfen nicht mit Managed geteilt werden.
-
-Für die Vorlage gilt Port 8097. Für Zugriff im LAN die feste NAS-Adresse verwenden. Für die Ersteinrichtung und Änderungen an Zugängen die [Hinweise zur Verbindung](README.md) beachten. Bei direktem LAN-Port lautet der SSH-Befehl unter Windows beispielsweise `ssh -N -L 127.0.0.1:18097:192.168.10.2:8097 BENUTZER@192.168.10.2`. Ersetze beide NAS-Adressen und den Benutzernamen. Für eine ausschließlich lokale Portbindung die mittlere Adresse durch `127.0.0.1` ersetzen. Anschließend `http://127.0.0.1:18097/` aufrufen.
+Öffne nach dem Start auf deinem Computer eine SSH-Verbindung mit `ssh -N -L 127.0.0.1:18097:127.0.0.1:8097 BENUTZER@SERVER`. Verwende deinen SSH-Benutzernamen und den Servernamen. Öffne anschließend `http://127.0.0.1:18097/`.
 
 In den Docker-Startwerten bleiben `WRITE_ENABLED=true`, `LIBRARY_MODE=staging` und die beiden identischen Importpfade erhalten. Im Staging wird das Writer-Profil ausschließlich über das Startskript aktiviert. `COMPOSE_PROFILES` bleibt ohne Telegram leer. Für die Ersteinrichtung ist `Import` der freigegebene Unterordner. Die Automatik ist aus. Du findest diese Angaben in **Einstellungen → Ordnerschutz und Automatik**. Die Ordner gelten relativ zur Wurzel `inbox`. Bilder direkt unter `inbox` liegen außerhalb der Freigabe. Geschützte Ordner haben Vorrang.
 
@@ -57,7 +51,7 @@ Einmalig die Datei `pdc-isolated-import` im Staging-Ordner **inbox** anlegen. Ih
 
 ## 3. Starten
 
-Die Einrichtung hat das Image `photo-dedup-center:2.5.0` bereits gebaut. Der folgende Ablauf verwendet es für alle drei Dienste. Für den Betrieb ohne Übergabe die Datei `-f compose.reviewed.yml` bei jedem Aufruf und `--reviewed` beim Writer-Start weglassen.
+Die Einrichtung hat das Image `photo-dedup-center:1.0.0` bereits gebaut. Der folgende Ablauf verwendet es für alle drei Dienste. Für den Betrieb ohne Übergabe die Datei `-f compose.reviewed.yml` bei jedem Aufruf und `--reviewed` beim Writer-Start weglassen.
 
 ```sh
 sudo sh scripts/verify-deployment.sh --network-only pdc-staging
@@ -74,7 +68,7 @@ sudo sh scripts/start-staging.sh --reviewed isolated-import-test
 sudo docker compose --env-file .env.staging -p pdc-staging -f docker-compose.yml -f compose.staging.yml -f compose.reviewed.yml --profile write ps
 ```
 
-Öffne die Adresse deiner NAS mit Port 8097, melde dich mit dem Staging-Konto an und prüfe **Protokolle → Writer**. Erwartet werden die Schritte ÜBERGABE und JOURNAL und anschließend BEREIT. Während eines Scans wartet der Writer eventuell auf die Verarbeitungssperre.
+Öffne die oben beschriebene Browseradresse, melde dich mit dem Staging-Konto an und prüfe **Protokolle → Writer**. Erwartet werden die Schritte ÜBERGABE und JOURNAL und anschließend BEREIT. Während eines Scans wartet der Writer eventuell auf die Verarbeitungssperre.
 
 Für ein späteres, kontrolliertes Stoppen nach Beendigung der Aufträge verwende den folgenden Befehl.
 
@@ -82,7 +76,7 @@ Für ein späteres, kontrolliertes Stoppen nach Beendigung der Aufträge verwend
 sudo docker compose --env-file .env.staging -p pdc-staging -f docker-compose.yml -f compose.staging.yml -f compose.reviewed.yml --profile write stop
 ```
 
-Der beschriebene Startablauf verwendet die getrennte `.env.staging` und die aufgeführten Compose-Dateien. Die früheren Compose-Ergänzungen für Passwörter und Schlüssel entfallen. Bei einer HTTPS-Konfiguration die Webdienste mit der zusätzlichen Datei `-f compose.https.yml` starten. Das Skript kontrolliert den laufenden Webdienst und startet ausschließlich den Writer. Bei Änderungen an Docker-Startwerten die neue Startdatei als `.env.staging` einsetzen und das Projekt kontrolliert neu erstellen. Änderungen am Zeitplan brauchen keinen Neustart.
+Der beschriebene Startablauf verwendet die getrennte `.env.staging` und die aufgeführten Compose-Dateien. Bei einer HTTPS-Konfiguration die Webdienste mit der zusätzlichen Datei `-f compose.https.yml` starten. Das Skript kontrolliert den laufenden Webdienst und startet ausschließlich den Writer. Bei Änderungen an Docker-Startwerten die neue Startdatei als `.env.staging` einsetzen und das Projekt kontrolliert neu erstellen. Änderungen am Zeitplan brauchen keinen Neustart.
 
 ## 4. Im Browser prüfen und verschieben
 
@@ -92,7 +86,7 @@ Der beschriebene Startablauf verwendet die getrennte `.env.staging` und die aufg
 4. **Geprüfte Fotos** öffnen. Hier zeigt PDC die Gründe einer Sperre an. Die Freigabe setzt im gesamten Staging eine abgeschlossene Sortierung voraus, auch bei einer Ordnerauswahl.
 5. **Alle … Bilder prüfen** wählen oder einen bzw. mehrere Ordner markieren und **Ordnerauswahl prüfen** anklicken. Ein markierter Elternordner umfasst alle freigegebenen Unterordner. Die Auswahl gilt für die sichtbare Ergebnis-Seite mit maximal 250 Ordnern. Für mehr Ordner einen gemeinsamen Elternordner, alle Bilder oder mehrere Aufträge verwenden.
 6. Ziel, Anzahl, Datenmenge, gewählte Ordner und bis zu acht Beispielpfade in der Vorschau prüfen. **Abbrechen** bringt dich zurück. Erst **Jetzt … verschieben** erteilt dem Writer einen einmaligen, an die Auswahl gebundenen Auftrag. Die Vorschau gilt fünf Minuten. Eine Änderung am geprüften Bestand kann eine neue Freigabe erfordern.
-7. **Aktualisieren** und im Übergabejournal auf die Auftragsnummer klicken. Vergleiche den tatsächlichen Bestand in File Station und Synology Photos. Nach einer Teilübertragung bleiben die anderen Bilder im Import.
+7. **Aktualisieren** und im Übergabejournal auf die Auftragsnummer klicken. Vergleiche den tatsächlichen Bestand im Zielordner und in der Foto-App. Nach einer Teilübertragung bleiben die anderen Bilder im Import.
 
 Beispiel für einen freigegebenen Pfad
 
@@ -103,9 +97,9 @@ Beispiel für einen freigegebenen Pfad
 ### Umfang und Grenzen
 
 - PDC übernimmt indexierte Bilddateien in den freigegebenen Ordnern, darunter JPEG, PNG, WebP, HEIC/HEIF, AVIF, TIFF, BMP, GIF und die erkannten RAW-Formate. Für RAW gibt es nur einen Dateivergleich. Die Vorschau nennt deren Anzahl. Fehlerhaft analysierte Bilder blockieren die Freigabe.
-- Das Aussortieren **in die Quarantäne** bleibt auf geeignete JPEG- und PNG-Paare beschränkt. Es ist eine eigene Funktion. Erfolgreich übertragene Bilder landen außerhalb des Holdings im gemeinsamen Bereich.
+- Das Aussortieren **in die Quarantäne** bleibt auf geeignete JPEG- und PNG-Paare beschränkt. Es ist eine eigene Funktion. Erfolgreich übertragene Bilder landen im Zielordner.
 - Quarantäne, Holding, versteckte Dateien, geschützte Ordner, Videos, unerkannte Dateitypen und Begleitdateien werden nicht als Fotos verschoben. Erkannte gleichnamige Begleiter wie MOV, AAE oder XMP stoppen die Vorprüfung. Die Prüfung deckt nicht jede mögliche Form zusammengehöriger Dateien ab. Live Photos und externe Metadatensätze vorher separat prüfen.
-- Der Auftrag bewahrt relative Pfade, Bildbytes einschließlich eingebetteter EXIF-Daten und die Änderungszeit, soweit das Dateisystem dies zulässt. Leere Quellordner bleiben stehen. DSM-ACLs, Besitzer, erweiterte Attribute und Alben werden nicht aus dem Import übertragen. Die neuen Dateien werden restriktiv erstellt. Prüfe insbesondere die tatsächlichen Leserechte im Ziel und die Indizierung anhand deiner Testbilder.
+- Der Auftrag bewahrt relative Pfade, Bildbytes einschließlich eingebetteter EXIF-Daten und die Änderungszeit, soweit das Dateisystem dies zulässt. Leere Quellordner bleiben stehen. Individuelle Zugriffsrechte, Besitzer, erweiterte Attribute und Alben werden nicht aus dem Import übertragen. Die neuen Dateien werden restriktiv erstellt. Prüfe insbesondere die tatsächlichen Leserechte im Ziel und die Indizierung anhand deiner Testbilder.
 - Das Programm überprüft den kompletten Bestand auf neue oder seit dem Scan veränderte Dateien. Aufnahmen und parallele Uploads müssen während der Übergabe pausieren. Reserven hängen vom Dateisystem, Snapshots, Kontingenten und `MIN_FREE_MB` ab. Beim ersten Test ausreichend Platz für eine vollständige Kopie bereitstellen.
 
 ## 5. Konflikte und Unterbrechungen
@@ -119,8 +113,4 @@ Die Übertragung ist pro Bild abgesichert. Ein ganzer Auftrag ist keine unteilba
 - **attention** oder unerwartet dauerhaft **moving** nach Prozessabbruch erfordern eine Kontrolle. Writer stoppen, Bestand sichern und vor jeder Bereinigung Originalpfad, Zwischenablage, temporäre Datei und Ziel mit der angezeigten Vorgangs-ID abgleichen. Keine versteckten Dateien pauschal entfernen. Bei unklarer Zuordnung die Sicherung heranziehen.
 - Beim nächsten Start prüft der Writer die offenen Vorgänge. Ein eindeutiger fertiger Zielbestand oder ein unveränderter Ausgangszustand wird erkannt. Bei widersprüchlichen Kopien bleibt die Sperre bestehen. Der Neustart setzt eine unterbrochene Bewegung nicht blind fort. Offene Übertragungen und die gesicherte Datenbank stets zusammen abgleichen.
 
-## Quellen und Nachweise
-
-- [QS-Bericht](QS-FINDINGS.md), [Testprotokoll](TESTSTATUS.txt), [Abnahme auf der DS920+](ABNAHME.md)
-- [Docker · Bind Mounts](https://docs.docker.com/engine/storage/bind-mounts/) und [Compose-Profile](https://docs.docker.com/compose/how-tos/profiles/)
-- [Linux · renameat2](https://man7.org/linux/man-pages/man2/rename.2.html) und [fsync](https://man7.org/linux/man-pages/man2/fsync.2.html)
+[Installation prüfen](ABNAHME.md) · [Einstellungen](FELDER.md) · [Benutzerhandbuch](README.md)

@@ -80,7 +80,7 @@ def layout(title, content):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · PDC</title><style>{CSS}{session_ui.CSS}{views.CSS}{settings_ui.CSS if title == "Einstellungen" else ""}</style></head>
 <body><header><div><h1>Photo Deduplication Center</h1>
-<span>PDC {__version__} · Synology · Lokale Fotoanalyse</span></div>
+<span>PDC {__version__} · Lokale Fotoanalyse</span></div>
 {session_ui.logout_form(csrf(), seconds)}</header><main><nav>{nav}</nav>{content}</main>
 <script nonce="{nonce}">{session_ui.SCRIPT}{views.SCRIPT}{settings_ui.SCRIPT if title == "Einstellungen" else ""}</script></body></html>"""
 
@@ -130,7 +130,7 @@ def dashboard(c):
             if C.flag("WRITE_ENABLED")
             else "aus"
         )
-        + ". Keine automatische endgültige Löschung. Schreibfreigabe und Auto-Ordner findest du unter Einstellungen. Quarantäne auf demselben Volume spart noch keinen Speicherplatz. Synology-Photos-Alben und Freigaben können durch Verschieben betroffen sein.</div>"
+        + ". Keine automatische endgültige Löschung. Schreibfreigabe und Auto-Ordner findest du unter Einstellungen. Quarantäne auf demselben Volume spart noch keinen Speicherplatz. Verschieben kann Alben und Freigaben in anderen Foto-Apps beeinflussen.</div>"
     )
     text += (
         '<div class="panel"><h3>Scan starten</h3>'
@@ -152,7 +152,7 @@ def dashboard(c):
         + "</p>"
     )
     if C.staging_enabled():
-        text += '<p><a class="button" href="/reviewed">Geprüfte Fotos an Synology Photos übergeben →</a></p>'
+        text += '<p><a class="button" href="/reviewed">Geprüfte Fotos in die Bibliothek verschieben →</a></p>'
     if C.flag("WRITE_ENABLED") and not C.writer_ready():
         text += '<div class="warn">Writer nicht erreichbar. Profil write und JOB_SECRET prüfen. <a href="/logs?service=writer">Writer-Protokoll</a></div>'
     if C.setting(c, "visual_retry") == "1":

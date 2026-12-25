@@ -1,5 +1,5 @@
 #!/bin/sh
-# Read-only DSM preflight. Usage: sh scripts/check-host.sh PHOTO QUARANTINE DATA OUTBOX [managed|staging] [ID]
+# Read-only host preflight. Usage: sh scripts/check-host.sh PHOTO QUARANTINE DATA OUTBOX [managed|staging] [ID]
 set -eu
 [ "$#" -ge 4 ] || { echo 'Fotos Quarantäne Daten Outbox [Modus] [ID]'; exit 1; }
 for x in "$1" "$2" "$3" "$4"; do

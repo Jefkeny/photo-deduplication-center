@@ -66,7 +66,7 @@ add(
     "schedule",
     "SCAN_DELAY_MS",
     "Pause zwischen Bildern in Millisekunden",
-    "Höhere Zahlen entlasten die NAS. 100 bedeutet eine Zehntelsekunde Pause. 0 bedeutet keine zusätzliche Pause.",
+    "Höhere Zahlen entlasten das System. 100 bedeutet eine Zehntelsekunde Pause. 0 bedeutet keine zusätzliche Pause.",
     20,
     (0, 1000),
 )
@@ -90,7 +90,7 @@ add(
     "analysis",
     "CV_THREADS",
     "Rechenaufgaben für die Bildanalyse",
-    "1 schont die NAS. Mehr Aufgaben können die Bildanalyse beschleunigen, belasten aber andere Programme.",
+    "1 schont das System. Mehr Aufgaben können die Bildanalyse beschleunigen, belasten aber andere Programme.",
     1,
     (1, 4),
 )
@@ -243,14 +243,14 @@ add(
     "library",
     "LIBRARY_ID",
     "Name der Bibliothek",
-    "Eine feste Kennung für diesen Bestand. Der Name muss beim Update gleich bleiben. Eine neue Kennung braucht einen eigenen Datenordner.",
+    "Diese Kennung verbindet die Fotos mit ihrem Index. Verwende für jede Bibliothek eine eigene Kennung und einen eigenen Datenordner.",
     "shared-photos",
 )
 add(
     "library",
     "PHOTO_DIR",
-    "Fotoordner auf der NAS",
-    "Hier sucht PDC nach Bildern. Für den gemeinsamen Bereich meist /volume1/photo. Im Staging nur den getrennten Importordner angeben.",
+    "Fotoordner auf dem Server",
+    "Hier sucht PDC nach Bildern. Ein möglicher Fotoordner ist /volume1/photo. Im Staging nur den getrennten Importordner angeben.",
     "/volume1/photo",
     "path",
 )
@@ -322,21 +322,21 @@ add(
     "services",
     "SCAN_RAM",
     "Speichergrenze für den Scanner",
-    "Docker begrenzt den Arbeitsspeicher des Scanners. 4g bedeutet 4 GiB. Lass genügend Speicher für DSM und andere Dienste übrig.",
+    "Docker begrenzt den Arbeitsspeicher des Scanners. 4g bedeutet 4 GiB. Lass genügend Speicher für das System und andere Dienste übrig.",
     "4g",
 )
 add(
     "services",
     "PUID",
-    "Nummer des NAS-Benutzers",
-    "Die Nummer des Dienstkontos, das auf die Ordner zugreifen darf. Unter DSM liefert id BENUTZER die Zahl hinter uid. Kein Administratorkonto verwenden.",
+    "Benutzer-ID des Dienstkontos",
+    "Die Nummer des Dienstkontos, das auf die Ordner zugreifen darf. Der Befehl id BENUTZER liefert die Zahl hinter uid. Kein Administratorkonto verwenden.",
     "",
     (1, 2147483647),
 )
 add(
     "services",
     "PGID",
-    "Nummer der NAS-Gruppe",
+    "Gruppen-ID des Dienstkontos",
     "Die Gruppe des Dienstkontos. Verwende die Zahl hinter gid aus derselben Abfrage. 0 ist gesperrt.",
     "",
     (1, 2147483647),
@@ -344,8 +344,8 @@ add(
 add(
     "network",
     "WEB_BIND_IP",
-    "Adresse der NAS",
-    "Trage die feste lokale IPv4-Adresse deiner NAS ein. 127.0.0.1 erlaubt den Zugriff über die NAS selbst oder einen Tunnel.",
+    "Adresse des Servers",
+    "Trage die feste lokale IPv4-Adresse deines Servers ein. 127.0.0.1 erlaubt den Zugriff direkt am Server oder über einen Tunnel.",
     "127.0.0.1",
 )
 add(
@@ -360,14 +360,14 @@ add(
     "network",
     "PDC_NETWORK",
     "Docker-Netzwerk",
-    "Name eines vorhandenen Bridge-Netzes im Container Manager. Verwende ein eigenes Netz für jede Instanz.",
+    "Name eines vorhandenen Docker-Netzes vom Typ Bridge. Verwende ein eigenes Netz für jede Instanz.",
     "pdc",
 )
 add(
     "network",
     "PDC_CONTAINER_IP",
     "Feste Adresse im Docker-Netz",
-    "Meist leer lassen. Docker vergibt dann eine Adresse. Bei fester Vergabe eine freie Adresse aus dem Docker-Netz wählen, keine NAS-Adresse.",
+    "Meist leer lassen. Docker vergibt dann eine Adresse. Bei fester Vergabe eine freie Adresse aus dem Docker-Netz wählen, keine Adresse des Servers.",
 )
 add(
     "security",
@@ -388,7 +388,7 @@ add(
     "security",
     "PDC_TLS_CERT_PATH",
     "Pfad zur Zertifikatsdatei",
-    "Nur bei direktem HTTPS. Pfad zur vorhandenen PEM-Datei für den Browser. Die Datei bleibt auf deiner NAS.",
+    "Nur bei direktem HTTPS. Pfad zur vorhandenen PEM-Datei für den Browser. Die Datei bleibt auf dem Server.",
     "",
     "path",
 )
@@ -404,7 +404,7 @@ add(
     "security",
     "PDC_TLS_NAME",
     "Name im Zertifikat",
-    "Beispiel fotos.meinheim.de. Bei leerem Feld prüft PDC das Zertifikat gegen die NAS-Adresse. Der Name muss zum Zertifikat passen.",
+    "Beispiel fotos.example.org. Bei leerem Feld prüft PDC das Zertifikat gegen die Serveradresse. Der Name muss zum Zertifikat passen.",
 )
 add(
     "security",
@@ -490,7 +490,7 @@ def clean(key, value):
             or any(t in ("", ".", "..") or t != t.strip() for t in s.split("/")[1:])
         )
     ):
-        fail("Vollständigen NAS-Pfad ab /volume1/ ohne abschließenden Schrägstrich eingeben.")
+        fail("Vollständigen Ordnerpfad ab /volume1/ ohne abschließenden Schrägstrich eingeben.")
     if key in HOST and any(ch in s for ch in "'\"`$\\#"):
         fail("Anführungszeichen, Dollarzeichen, Raute und Rückstrich sind im Startprofil gesperrt.")
     return s
@@ -575,7 +575,7 @@ def host_valid(values):
                 raise ValueError()
     except ValueError:
         raise ValueError(
-            "Nur private IPv4-Adressen eintragen. Die feste Container-IP muss sich von der NAS-Adresse unterscheiden."
+            "Nur private IPv4-Adressen eintragen. Die feste Container-IP muss sich von der Serveradresse unterscheiden."
         ) from None
     if bool(v["PDC_TLS_KEY_PATH"]) != bool(v["PDC_TLS_CERT_PATH"]):
         raise ValueError("Für direktes HTTPS Schlüssel und Zertifikat zusammen angeben.")
@@ -608,6 +608,6 @@ def live_valid(values, host):
 def render_env(values):
     v = host_valid(values)
     return (
-        "# PDC 2.5.0 | Docker-Startwerte | Zugangsdaten bleiben im geschützten Speicher.\n"
+        "# PDC 1.0.0 | Docker-Startwerte | Zugangsdaten bleiben im geschützten Speicher.\n"
         + "".join(f"{k}='{v[k]}'\n" for k in HOST)
     )

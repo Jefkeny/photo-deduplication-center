@@ -1,6 +1,6 @@
-# Alle Einrichtungsfelder in PDC 2.5
+# Einstellungen in PDC 1.0.0
 
-Die Suche im Dashboard findet die deutschen Bezeichnungen und die früheren Namen. In der Spalte Vorgabe stehen die Standardwerte für Managed. Die Staging-Vorlage hat eigene, getrennte Ordner und den Port 8097. Die bisherigen drei individuellen Pfade für im Klartext gespeicherte Geheimnisse werden bei der Übernahme gelesen. Danach bestimmt PDC die internen Dateinamen.
+Öffne **Einstellungen** und suche nach dem Feldnamen oder einem Begriff wie „Zoom“. Die Vorgaben gelten für Managed. Staging nutzt eigene Ordner und Port 8097. Für Passwörter und Schlüssel gibt es eigene Formulare. Schreibe sie nicht in die Startdatei.
 
 ## Darstellung
 
@@ -19,7 +19,7 @@ Beim nächsten Prüfen des Zeitplans aktiv.
 |---|---|---|---|
 | Täglicher Start | `SCAN_HOUR` | 02:00 Uhr | Ab dieser Uhrzeit sucht PDC einmal am Tag nach neuen und identischen Fotos. Die Zeitzone ist Berlin. |
 | Tag für den großen Vergleich | `FULL_SCAN_WEEKDAY` | Sonntag | An diesem Tag sucht PDC zusätzlich nach ähnlichen Motiven. Der erste und noch unvollständige Durchläufe können früher starten. |
-| Pause zwischen Bildern in Millisekunden | `SCAN_DELAY_MS` | 20 | Höhere Zahlen entlasten die NAS. 100 bedeutet eine Zehntelsekunde Pause. 0 bedeutet keine zusätzliche Pause. Erlaubt sind 0 bis 1000. |
+| Pause zwischen Bildern in Millisekunden | `SCAN_DELAY_MS` | 20 | Höhere Zahlen entlasten das System. 100 bedeutet eine Zehntelsekunde Pause. 0 bedeutet keine zusätzliche Pause. Erlaubt sind 0 bis 1000. |
 | Erneuter Versuch nach Fehlern | `RETRY_HOURS` | 24 | So viele Stunden wartet PDC nach einem Lesefehler, bevor es das Foto bei einem späteren Scan erneut versucht. Erlaubt sind 1 bis 168. |
 
 ## Bildanalyse
@@ -29,7 +29,7 @@ Ab dem nächsten Scan aktiv.
 | Feld | Name | Vorgabe | Bedeutung |
 |---|---|---|---|
 | Toleranz für ähnliche Fotos | `SIMILAR_DISTANCE` | 6 | Eine höhere Zahl lässt mehr mögliche Treffer zu. Dann musst du mehr Paare prüfen. 6 ist der Startwert. Nach einer Änderung einen Vollscan ausführen. Erlaubt sind 1 bis 7. |
-| Rechenaufgaben für die Bildanalyse | `CV_THREADS` | 1 | 1 schont die NAS. Mehr Aufgaben können die Bildanalyse beschleunigen, belasten aber andere Programme. Erlaubt sind 1 bis 4. |
+| Rechenaufgaben für die Bildanalyse | `CV_THREADS` | 1 | 1 schont das System. Mehr Aufgaben können die Bildanalyse beschleunigen, belasten aber andere Programme. Erlaubt sind 1 bis 4. |
 | Größtes Bild in Bildpunkten | `MAX_IMAGE_PIXELS` | 40000000 | Breite mal Höhe. 40 Millionen entsprechen 40 Megapixeln. Sehr große Bilder brauchen viel Speicher. Erlaubt sind 10000 bis 80000000. |
 | Maximale Bilddatei in MiB | `MAX_DECODE_MB` | 128 | PDC begrenzt die Dateigröße beim Öffnen. Große Bilder können im Arbeitsspeicher viel mehr Platz brauchen. Erlaubt sind 1 bis 512. |
 | Arbeitsspeicher für Bildmerkmale in MiB | `VECTOR_RAM_MB` | 256 | Passt die Liste der Bildmerkmale nicht hinein, nutzt PDC eine temporäre Datei. Andere Programmteile benötigen zusätzlich Speicher. Erlaubt sind 8 bis 2048. |
@@ -62,8 +62,8 @@ Im Browser ändern. Für diese Werte muss das Docker-Projekt anschließend neu e
 | Feld | Name | Vorgabe | Bedeutung |
 |---|---|---|---|
 | Betriebsart | `LIBRARY_MODE` | Managed · bestehende Fotos | Managed liest deine bestehende Fotobibliothek. Staging bearbeitet einen getrennten Import. Jede Betriebsart braucht ein eigenes Projekt mit eigener Datenbank. |
-| Name der Bibliothek | `LIBRARY_ID` | shared-photos | Eine feste Kennung für diesen Bestand. Der Name muss beim Update gleich bleiben. Eine neue Kennung braucht einen eigenen Datenordner. |
-| Fotoordner auf der NAS | `PHOTO_DIR` | /volume1/photo | Hier sucht PDC nach Bildern. Für den gemeinsamen Bereich meist /volume1/photo. Im Staging nur den getrennten Importordner angeben. |
+| Name der Bibliothek | `LIBRARY_ID` | shared-photos | Diese Kennung verbindet die Fotos mit ihrem Index. Verwende für jede Bibliothek eine eigene Kennung und einen eigenen Datenordner. |
+| Fotoordner auf dem Server | `PHOTO_DIR` | /volume1/photo | Hier sucht PDC nach Bildern. Ein möglicher Fotoordner ist /volume1/photo. Im Staging nur den getrennten Importordner angeben. |
 | Quarantäne | `QUARANTINE_DIR` | /volume1/photo-quarantine | Dort sichert PDC aussortierte Fotos. Wähle einen eigenen Ordner außerhalb deiner Fotobibliothek. |
 | Datenbank und Protokolle | `DATA_DIR` | /volume1/docker/photo-dedup-center/data | Dort merkt sich PDC Vergleiche und Entscheidungen. Ein leerer Ordner beginnt mit einem neuen Index. Vor einem Wechsel sichern. |
 | Postausgang | `OUTBOX_DIR` | /volume1/docker/photo-dedup-center/outbox | Eigener Ordner für vorbereitete Statusmeldungen. Auch bei ausgeschaltetem Telegram anlegen. |
@@ -79,9 +79,9 @@ Im Browser ändern. Für diese Werte muss das Docker-Projekt anschließend neu e
 | Schreibdienst erlauben | `WRITE_ENABLED` | Aus | Managed sichert eine Kopie. Nur Staging darf Dateien im Import verschieben. In Managed zusätzlich das Profil Writer wählen. |
 | Telegram-Versand erlauben | `NOTIFY_ENABLED` | Aus | Wenn eingeschaltet, werden zusammengefasste Meldungen an Telegram gesendet. Keine Fotos. Zuerst Token und Empfänger unter Zugang speichern. |
 | Zusatzdienste beim Start | `COMPOSE_PROFILES` | Keine | Wähle die Dienste passend zu den beiden Schaltern. Der Staging-Writer startet aus Sicherheitsgründen über das geprüfte Startskript. |
-| Speichergrenze für den Scanner | `SCAN_RAM` | 4g | Docker begrenzt den Arbeitsspeicher des Scanners. 4g bedeutet 4 GiB. Lass genügend Speicher für DSM und andere Dienste übrig. |
-| Nummer des NAS-Benutzers | `PUID` | leer | Die Nummer des Dienstkontos, das auf die Ordner zugreifen darf. Unter DSM liefert id BENUTZER die Zahl hinter uid. Kein Administratorkonto verwenden. Erlaubt sind 1 bis 2147483647. |
-| Nummer der NAS-Gruppe | `PGID` | leer | Die Gruppe des Dienstkontos. Verwende die Zahl hinter gid aus derselben Abfrage. 0 ist gesperrt. Erlaubt sind 1 bis 2147483647. |
+| Speichergrenze für den Scanner | `SCAN_RAM` | 4g | Docker begrenzt den Arbeitsspeicher des Scanners. 4g bedeutet 4 GiB. Lass genügend Speicher für das System und andere Dienste übrig. |
+| Benutzer-ID des Dienstkontos | `PUID` | leer | Die Nummer des Dienstkontos, das auf die Ordner zugreifen darf. Der Befehl id BENUTZER liefert die Zahl hinter uid. Kein Administratorkonto verwenden. Erlaubt sind 1 bis 2147483647. |
+| Gruppen-ID des Dienstkontos | `PGID` | leer | Die Gruppe des Dienstkontos. Verwende die Zahl hinter gid aus derselben Abfrage. 0 ist gesperrt. Erlaubt sind 1 bis 2147483647. |
 
 ## Netzwerk
 
@@ -89,10 +89,10 @@ Im Browser ändern. Für diese Werte muss das Docker-Projekt anschließend neu e
 
 | Feld | Name | Vorgabe | Bedeutung |
 |---|---|---|---|
-| Adresse der NAS | `WEB_BIND_IP` | 127.0.0.1 | Trage die feste lokale IPv4-Adresse deiner NAS ein. 127.0.0.1 erlaubt den Zugriff über die NAS selbst oder einen Tunnel. |
+| Adresse des Servers | `WEB_BIND_IP` | 127.0.0.1 | Trage die feste lokale IPv4-Adresse deines Servers ein. 127.0.0.1 erlaubt den Zugriff direkt am Server oder über einen Tunnel. |
 | Port im Browser | `WEB_PORT` | 8096 | Die Zahl nach dem Doppelpunkt in der Adresse. Nimm einen freien Port, etwa 8096 für Managed und 8097 für Staging. Erlaubt sind 1 bis 65535. |
-| Docker-Netzwerk | `PDC_NETWORK` | pdc | Name eines vorhandenen Bridge-Netzes im Container Manager. Verwende ein eigenes Netz für jede Instanz. |
-| Feste Adresse im Docker-Netz | `PDC_CONTAINER_IP` | leer | Meist leer lassen. Docker vergibt dann eine Adresse. Bei fester Vergabe eine freie Adresse aus dem Docker-Netz wählen, keine NAS-Adresse. |
+| Docker-Netzwerk | `PDC_NETWORK` | pdc | Name eines vorhandenen Docker-Netzes vom Typ Bridge. Verwende ein eigenes Netz für jede Instanz. |
+| Feste Adresse im Docker-Netz | `PDC_CONTAINER_IP` | leer | Meist leer lassen. Docker vergibt dann eine Adresse. Bei fester Vergabe eine freie Adresse aus dem Docker-Netz wählen, keine Adresse des Servers. |
 
 ## HTTPS und Speicherorte
 
@@ -102,9 +102,9 @@ Im Browser ändern. Für diese Werte muss das Docker-Projekt anschließend neu e
 |---|---|---|---|
 | Verschlüsselte Anmeldung verlangen | `HTTPS_REQUIRED` | Aus | Nur einschalten, wenn HTTPS schon vorbereitet ist. Sonst bleibt der Zugriff über HTTP gesperrt. |
 | Vertrauenswürdige Vermittler | `FORWARDED_ALLOW_IPS` | 127.0.0.1 | Nur bei einem vorgeschalteten Server ändern. Seine interne IP hier eintragen. Mehrere IPs mit Komma trennen. Sonst 127.0.0.1 belassen. |
-| Pfad zur Zertifikatsdatei | `PDC_TLS_CERT_PATH` | leer | Nur bei direktem HTTPS. Pfad zur vorhandenen PEM-Datei für den Browser. Die Datei bleibt auf deiner NAS. |
+| Pfad zur Zertifikatsdatei | `PDC_TLS_CERT_PATH` | leer | Nur bei direktem HTTPS. Pfad zur vorhandenen PEM-Datei für den Browser. Die Datei bleibt auf dem Server. |
 | Pfad zum privaten Zertifikatsschlüssel | `PDC_TLS_KEY_PATH` | leer | Nur den Dateipfad angeben. Der geheime Inhalt bleibt in der geschützten Schlüsseldatei außerhalb des Projekts. |
-| Name im Zertifikat | `PDC_TLS_NAME` | leer | Beispiel fotos.meinheim.de. Bei leerem Feld prüft PDC das Zertifikat gegen die NAS-Adresse. Der Name muss zum Zertifikat passen. |
+| Name im Zertifikat | `PDC_TLS_NAME` | leer | Beispiel fotos.example.org. Bei leerem Feld prüft PDC das Zertifikat gegen die Serveradresse. Der Name muss zum Zertifikat passen. |
 | Privater Einstellungsordner | `PDC_CONFIG_DIR` | /volume1/docker/pdc-config | Enthält Einstellungen, den Passwortprüfwert und verschlüsselte Zugangsdaten. Vor einem Wechsel den ganzen Ordner geschützt übertragen. |
 | Getrennter Schlüsselordner | `PDC_KEYS_DIR` | /volume1/docker/pdc-keys | Hier liegen die Schlüssel, mit denen PDC gespeicherte Auftrags- und Telegram-Daten lesen kann. Separat sichern. Nie als Fotoordner freigeben. |
 
@@ -114,11 +114,8 @@ Im Browser ändern. Für diese Werte muss das Docker-Projekt anschließend neu e
 |---|---|
 | `WEB_USER` | Name für die Anmeldung im PDC. Ändert sich der Name, melde dich erneut an. |
 | `WEB_PASSWORD` | Neues Passwort mit mindestens 16 Zeichen. Nur der Prüfwert und das dazugehörige Zufallssalz werden gespeichert. |
-| `WEB_PASSWORD_PATH` | Bisherige Passwortdatei. Nach dem Import verwaltet PDC den Prüfwert im privaten Ordner ui. |
 | `JOB_SECRET` | Bestätigt die Echtheit von Aufträgen zwischen den Diensten. Den automatisch erzeugten Wert kannst du beibehalten. |
-| `JOB_SECRET_PATH` | Früherer Dateipfad. PDC verwaltet den verschlüsselten Schlüssel im Ordner jobs. |
 | `TELEGRAM_BOT_TOKEN` | Zugang zum Telegram-Bot. Nur bei gewünschtem Versand angeben. |
 | `TELEGRAM_CHAT_ID` | Empfänger der Meldung. Das kann eine Zahlenkennung oder ein mit @ beginnender Kanalname sein. |
-| `TELEGRAM_TOKEN_PATH` | Frühere Bot-Datei. Token und Empfänger liegen nach der Übernahme verschlüsselt im Ordner telegram. |
 
 Die beiden Speicherorte legst du über `PDC_CONFIG_DIR` und `PDC_KEYS_DIR` fest. Sichere beide getrennt. Zu einem neuen Speicherort müssen die vorhandenen Dateien mit korrekten Berechtigungen übertragen werden. [Zurück zur Anleitung](README.md).

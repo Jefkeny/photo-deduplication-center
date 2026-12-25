@@ -1,4 +1,4 @@
-"""Regression cases for 2.1. Use only a temporary library and test credentials."""
+"""Regression tests for the photo library. Use only a temporary library and test credentials."""
 
 import contextlib
 import os

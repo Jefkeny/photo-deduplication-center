@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PDC 2.5. Einmalig auf der NAS. Kein Ausführen oder Exportieren alter .env-Werte."""
+"""Photo Deduplication Center für Docker einrichten."""
 
 import argparse
 import getpass
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from pdc import options as O
 
-IMAGE = "photo-dedup-center:2.5.0"
+IMAGE = "photo-dedup-center:1.0.0"
 LEGACY = {
     "WEB_USER",
     "WEB_PASSWORD",
@@ -63,7 +63,7 @@ def parse(text):
         v = v.strip()
         if not sep or k in d or k not in LEGACY | set(O.FIELDS):
             raise ValueError(
-                f"Unbekannter oder doppelter Eintrag in Zeile {i}. Bitte die alte Datei prüfen."
+                f"Unbekannter oder doppelter Eintrag in Zeile {i}. Bitte die Startdatei prüfen."
             )
         if v.startswith(("'", '"')):
             q = v[0]
@@ -126,7 +126,7 @@ def split(old, stage):
                 host[k] = "/volume1/docker/pdc-staging-" + last
     profiles = {v.strip() for v in host["COMPOSE_PROFILES"].split(",") if v.strip()}
     if not profiles <= {"write", "notify"}:
-        raise ValueError("Unbekannte Zusatzdienste in der alten Einrichtung.")
+        raise ValueError("Unbekannte Zusatzdienste in der Startdatei.")
     host["COMPOSE_PROFILES"] = ",".join(
         k
         for k, yes in (
@@ -145,7 +145,7 @@ def previous(old, key, location):
         return old.get(key, "")
     p = Path(f)
     if not p.is_absolute() or not re.match(r"^/volume[1-9]\d*/", f):
-        raise ValueError("Vollständigen Pfad der alten Geheimnisdatei prüfen.")
+        raise ValueError("Vollständigen Pfad der Geheimnisdatei prüfen.")
     value = secure_input(p)[0].strip()
     if old.get(key) and old[key] != value and not old[key].startswith("CHANGE_ME"):
         raise ValueError(
@@ -240,10 +240,10 @@ def replace_file(dest, contents, before):
 
 def fresh(stage):
     d = parse((ROOT / (".env.staging.example" if stage else ".env.example")).read_text())
-    user = pwd.getpwnam(input("Name des DSM-Dienstkontos für PDC ").strip())
+    user = pwd.getpwnam(input("Name des Dienstkontos für PDC ").strip())
     d.update(PUID=str(user.pw_uid), PGID=str(user.pw_gid))
     d["WEB_BIND_IP"] = (
-        input("Lokale NAS-Adresse oder Eingabe für 127.0.0.1 ").strip() or "127.0.0.1"
+        input("Lokale Serveradresse oder Eingabe für 127.0.0.1 ").strip() or "127.0.0.1"
     )
     if not stage:
         d["PHOTO_DIR"] = (
@@ -285,21 +285,21 @@ def mounts(h, reset=False):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="PDC 2.5 einmalig einrichten oder eine bestehende 2.4-Startdatei übernehmen."
+        description="PDC 1.0.0 für Docker einrichten."
     )
     parser.add_argument("--staging", action="store_true", help="Getrennten Import verwenden.")
     parser.add_argument(
         "--passwort", action="store_true", help="Webpasswort im gestoppten Projekt neu setzen."
     )
-    parser.add_argument("--pruefen", action="store_true", help="Bisherige Startdatei nur prüfen.")
+    parser.add_argument("--pruefen", action="store_true", help="Vorhandene Startdatei nur prüfen.")
     parser.add_argument(
         "--ohne-build",
         action="store_true",
-        help="Das geprüfte, bereits gebaute 2.5.0-Image nutzen.",
+        help="Das geprüfte, bereits gebaute 1.0.0-Image nutzen.",
     )
     a = parser.parse_args()
     if os.getuid() != 0 and not a.pruefen:
-        raise ValueError("Diese Einrichtung in DSM mit sudo starten.")
+        raise ValueError("Diese Einrichtung mit sudo starten.")
     os.umask(0o077)
     dest = ROOT / (".env.staging" if a.staging else ".env")
     before = None
@@ -323,7 +323,7 @@ def main():
             folder = Path(host[k])
             if folder.resolve() != folder or not folder.is_dir():
                 raise ValueError(
-                    "Ordner zuerst in File Station anlegen und Rechte prüfen. Feld " + k
+                    "Ordner zuerst anlegen und Rechte prüfen. Feld " + k
                 )
         data = payload(old, host, live)
     if not a.ohne_build:
@@ -332,7 +332,7 @@ def main():
     if not a.passwort:
         replace_file(dest, O.render_env(host), before)
         print(
-            "Startdatei ohne Zugangsdaten gespeichert. Starte jetzt das Projekt gemäß docs/README.md."
+            "Startdatei ohne Zugangsdaten gespeichert. Starte jetzt das Projekt gemäß README.md."
         )
     else:
         print("Neues Passwort eingerichtet. Webdienst neu starten.")

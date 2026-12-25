@@ -1,8 +1,8 @@
 x-common: &common
-  image: photo-dedup-center:2.5.0
+  image: photo-dedup-center:1.0.0
   build:
     context: .
-  user: "${PUID:?DSM Benutzer-ID setzen}:${PGID:?DSM Gruppen-ID setzen}"
+  user: "${PUID:?Benutzer-ID setzen}:${PGID:?Gruppen-ID setzen}"
   restart: unless-stopped
   pids_limit: 96
   init: true
@@ -11,7 +11,7 @@ x-common: &common
     - /tmp:rw,noexec,nosuid,size=128m,mode=1777
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
-  # DSM-Standardtreiber. Optionale Docker-Rotation in compose.json-logs.yml.
+  # Docker-Standardtreiber. Optionale Docker-Rotation in compose.json-logs.yml.
 x-policy: &policy
   TZ: Europe/Berlin
   PDC_HOME: /pdc-private

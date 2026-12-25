@@ -287,7 +287,7 @@ class Dashboard(unittest.TestCase):
         self.assertNotIn(new.encode(), C.DB.read_bytes())
 
     def test_no_secret_write_over_plain_lan(self):
-        self.c = Client("http", "192.168.10.2:8096")
+        self.c = Client("http", "192.168.50.20:8096")
         self.sign(self.c)
         self.assertEqual(self.c.request("/settings?tab=account"), 200)
         self.assertIn("Geschützte Verbindung", self.c.body)

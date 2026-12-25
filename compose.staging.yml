@@ -1,4 +1,4 @@
-# Deliberate opt-in only: NOT for /photo, /homes, or other Synology Photos roots.
+# Nur für einen getrennten Import. Keine Fotobibliothek oder Benutzerordner einbinden.
 services:
   writer:
     environment:

@@ -1,4 +1,4 @@
-"""PDC 2.2 startup checks. All data, logs and process state are temporary."""
+"""PDC startup checks. All data, logs and process state are temporary."""
 
 import contextlib
 import fcntl

@@ -1,6 +1,6 @@
 """Quarantine keeps the original and the backup. Managed Photos: copy only.
 Isolated staging: atomically rename original into hidden holding folder, keep inode/ACL.
-Never writes to Synology database; no automatic purge.
+Leaves external photo databases untouched. No automatic purge.
 """
 
 import ctypes
@@ -298,7 +298,7 @@ def move(job):
 def restore(job):
     if not C.flag("WRITE_ENABLED") or not C.staging_enabled():
         raise ValueError(
-            "Rücksicherung nur isolierter Importbereich; Photos über DSM wiederherstellen"
+            "PDC kann nur im getrennten Import wiederherstellen. Nutze für die Fotobibliothek deine Sicherung."
         )
     if job["automatic"] or job["choice"]:
         raise ValueError("Nur manuelle Rücksicherung zulässig")

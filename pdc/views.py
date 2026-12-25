@@ -130,7 +130,7 @@ def reviewed_page(c, q, csrf, page):
         raise ValueError("Nur in Staging verfügbar.")
     out = f"""<section class="panel"><div class="meta"><h2>Geprüfte Fotos</h2>
     <a class="button" href="/reviewed">Aktualisieren</a></div>
-    <div class="destination">Ziel in Synology Photos · <code>{R.HOST}</code></div>
+    <div class="destination">Ziel in der Fotobibliothek · <code>{R.HOST}</code></div>
     <p>Übertragen werden die verbleibenden Bilder in den freigegebenen Importordnern mit ihren Unterordnern.
     Quarantäne und geschützte Ordner bleiben unberührt.</p>"""
     issues = R.blockers(c)

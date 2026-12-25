@@ -595,7 +595,7 @@ def migrate(c):
     if version < 2:
         c.execute("UPDATE pairs SET active=0 WHERE kind<>'exact'")
         c.execute(
-            "UPDATE jobs SET status='cancelled',message='Upgrade: erneute Freigabe erforderlich' WHERE action IN ('move','restore') AND status IN ('queued','running')"
+            "UPDATE jobs SET status='cancelled',message='Erneute Freigabe erforderlich' WHERE action IN ('move','restore') AND status IN ('queued','running')"
         )
         c.execute("DELETE FROM settings WHERE key='last_scheduled_day'")
     c.execute(f"PRAGMA user_version={SCHEMA_VERSION}")

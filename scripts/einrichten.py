@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from pdc import options as O
 
-IMAGE = "photo-dedup-center:1.0.0"
+IMAGE = "photo-dedup-center:1.0.1"
 LEGACY = {
     "WEB_USER",
     "WEB_PASSWORD",
@@ -41,8 +41,6 @@ OFFLINE = [
     "ALL",
     "--security-opt",
     "no-new-privileges",
-    "--pids-limit",
-    "32",
     "--log-driver",
     "none",
     "--env",
@@ -118,9 +116,13 @@ def split(old, stage):
             (host if k in O.HOST else live)[k] = v
     if stage != (host["LIBRARY_MODE"] == "staging"):
         raise ValueError(
-            "Betriebsart prüfen. Den Schalter --staging nur für die getrennte Importinstanz nutzen."
+            "Betriebsart prüfen. Für Staging eine eigene .env.staging und --staging verwenden. "
+            "Keine Managed-Konfiguration umstellen."
         )
     if stage:
+        issues = O.staging_issues(host)
+        if issues:
+            raise ValueError(" ".join(issues))
         for k, last in (("PDC_CONFIG_DIR", "config"), ("PDC_KEYS_DIR", "keys")):
             if k not in old:
                 host[k] = "/volume1/docker/pdc-staging-" + last
@@ -251,12 +253,27 @@ def fresh(stage):
         )
     elif input("Der Import ist getrennt und offline. Zum Bestätigen JA eintragen ") != "JA":
         raise ValueError("Staging wurde nicht freigegeben.")
+    else:
+        d["STAGING_ACK"] = "ISOLATED_OFFLINE_IMPORT"
     return d
+
+
+def adjust_pid_limit(host):
+    """Only turn off the limit when the daemon explicitly reports no support."""
+    result = subprocess.run(
+        ["docker", "info", "--format", "{{.PidsLimit}}"],
+        capture_output=True, text=True, timeout=30,
+    )
+    if result.returncode == 0 and result.stdout.strip().lower() == "false":
+        host["PDC_PIDS_LIMIT"] = "0"
+        print("Docker unterstützt kein PID-Limit. PDC_PIDS_LIMIT=0 für diesen Host.")
 
 
 def mounts(h, reset=False):
     uid, gid = int(h["PUID"]), int(h["PGID"])
     args = OFFLINE + ["--user", f"{uid}:{gid}"]
+    if h.get("PDC_PIDS_LIMIT", "96") != "0":
+        args += ["--pids-limit", "32"]
     for k, target in (("PDC_CONFIG_DIR", "/pdc-private"), ("PDC_KEYS_DIR", "/pdc-keys")):
         src = Path(h[k])
         if reset and k == "PDC_KEYS_DIR":
@@ -285,7 +302,7 @@ def mounts(h, reset=False):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="PDC 1.0.0 für Docker einrichten."
+        description="PDC 1.0.1 für Docker einrichten."
     )
     parser.add_argument("--staging", action="store_true", help="Getrennten Import verwenden.")
     parser.add_argument(
@@ -295,7 +312,7 @@ def main():
     parser.add_argument(
         "--ohne-build",
         action="store_true",
-        help="Das geprüfte, bereits gebaute 1.0.0-Image nutzen.",
+        help="Das geprüfte, bereits gebaute 1.0.1-Image nutzen.",
     )
     a = parser.parse_args()
     if os.getuid() != 0 and not a.pruefen:
@@ -314,6 +331,7 @@ def main():
     if a.pruefen:
         print("Startwerte syntaktisch geprüft. Ordner, Dateien und Dienste wurden nicht geändert.")
         return
+    adjust_pid_limit(host)
     if a.passwort:
         if "PDC_CONFIG_DIR" not in old:
             raise ValueError("Erst die Einrichtung abschließen.")
@@ -345,7 +363,7 @@ if __name__ == "__main__":
         sys.exit("Datei muss UTF-8 verwenden.")
     except ValueError as exc:
         sys.exit(str(exc))
-    except (OSError, KeyError, subprocess.CalledProcessError, EOFError):
+    except (OSError, KeyError, subprocess.SubprocessError, EOFError):
         sys.exit(
             "Einrichtung gestoppt. Benutzer, Docker, Berechtigungen und freien Speicher prüfen. Keine Zugangsdaten weitergeben."
         )

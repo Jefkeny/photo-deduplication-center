@@ -1,4 +1,4 @@
-# PDC 1.0.0 · Checkliste für die Installation
+# PDC 1.0.1 · Checkliste für die Installation
 
 Die [lokalen Prüfergebnisse](TESTSTATUS.txt) betreffen den Quellcode und die Docker-Konfiguration. Die Felder in diesem Protokoll bleiben bis zum Test auf dem Zielsystem offen. Testkopien verwenden. Keine Originale umbenennen, löschen oder an externe Dienste übermitteln.
 
@@ -11,7 +11,7 @@ Die [lokalen Prüfergebnisse](TESTSTATUS.txt) betreffen den Quellcode und die Do
 | `sudo docker version` und `sudo docker compose version` | |
 | CPU-Architektur aus `uname -m`, Dateisystem und freier Platz | |
 | Foto-Testpfad, Benutzer, UID/GID, ACLs und Mounts ohne Geheimnisse | |
-| Getesteter Tag und lokale Image-ID aus `sudo docker image inspect --format '{{.Id}}' photo-dedup-center:1.0.0` | |
+| Getesteter Tag und lokale Image-ID aus `sudo docker image inspect --format '{{.Id}}' photo-dedup-center:1.0.1` | |
 | Letzte verifizierte Sicherung und Wiederanlaufweg | |
 
 Status je Zeile mit PASS, PARTIAL, FAIL oder UNVERIFIED und Beleg festhalten. Ein fehlender Lauf ist UNVERIFIED. Vor den Tests einen geschützten Referenzbestand mit Prüfsummen, Dateigrößen und erforderlichen Berechtigungen außerhalb der Testinstanz ablegen.
@@ -37,7 +37,7 @@ Anmeldung und sensible Eingaben ausschließlich über eine geprüfte Verbindung.
 | 01 · Vorprüfung | Getrennte Ordner und ausschließlich Foto-Leserechte prüfen. `check-host.sh` und `docker compose config --quiet` sind erfolgreich. | |
 | 02 · Build | Frisch bauen. Hashprüfung, pip check, Modell-Selbsttest und die automatisierten Tests laufen durch. Architektur dokumentieren. | |
 | 03 · Start | Nur Scanner und Web starten. `verify-deployment.sh` prüft unter anderem Rechte, Fotomount, Gesundheitszustand und SQLite. | |
-| 03a · Webprotokoll | Im Containerprotokoll nach `[PDC 1.0.0]` suchen. Netzwerk, Mounts, DB-Sperre, Datenbank, Anmeldung und Worker abschließen. Nach drei erfolgreichen Aufrufen von `/health` pro Worker einmal `[web] [BEREIT]`. | |
+| 03a · Webprotokoll | Im Containerprotokoll nach `[PDC 1.0.1]` suchen. Netzwerk, Mounts, DB-Sperre, Datenbank, Anmeldung und Worker abschließen. Nach drei erfolgreichen Aufrufen von `/health` pro Worker einmal `[web] [BEREIT]`. | |
 | 03b · Scannerprotokoll | Auf Zeitplan, Zahl erneut eingereihter Scans und erstes Lebenszeichen achten. Nach `[scanner] [BEREIT]` Warte-, Pausen- oder Auftragsstatus prüfen. Modelle erst beim Vollscan erwarten. | |
 | 03c · Fehlerfall | Nur in einer isolierten Testinstanz eine ungültige `SCAN_HOUR` setzen. `[FEHLER] ZEITPLAN` und den Namen der Variable erwarten. Keine Bereitschaft im selben Startversuch. Wert zurücksetzen und neu bereitstellen. Keine Anmeldedaten oder Fotopfade in PDC-Startmeldungen. | |
 | 03d · Kompatibilität | Keine aktiven CPU-Quoten. RAM-Limits und Logrotation prüfen. | |

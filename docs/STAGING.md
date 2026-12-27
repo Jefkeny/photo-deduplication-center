@@ -1,10 +1,43 @@
 # Neue Fotos vor dem Import sortieren
 
-**PDC 1.0.0** · [Zurück zur Übersicht](../README.md)
+**PDC 1.0.1** · [Zurück zur Übersicht](../README.md)
 
 Staging ist ein separater Arbeitsbereich für neue Fotos. Du kannst Duplikate aussortieren und danach die übrigen Bilder in deine Fotobibliothek verschieben. Wähle dafür alle freigegebenen Bilder oder einzelne Ordner. PDC zeigt vor der Bestätigung das Ziel und die Anzahl der Fotos an.
 
 **Nutze für Staging ein eigenes Projekt.** Die reguläre Bibliothek bleibt im Lesemodus. Der Import braucht eigene Ordner, Einstellungen und Anmeldedaten. Die folgenden Beispiele verwenden Port 8097.
+
+## Schnellstart für einen getrennten Test
+
+Dieser Ablauf richtet eine neue Instanz ohne Übergabe an die Fotobibliothek ein. Die manuelle Anleitung ab Abschnitt 1 ist ein eigener Weg, etwa für die optionale Übergabe. Führe für denselben Import nur einen der beiden Abläufe aus.
+
+1. Entpacke PDC in einen **neuen Projektordner** ohne `.env`. Stoppe andere Anwendungen und Uploads, die denselben Import verwenden. Lege nur entbehrliche, gesicherte Bildkopien im Unterordner `Import` des Fotoordners ab. Der Writer benötigt dort Schreibrechte. PDC verschiebt bei der Einrichtung keine Bilder.
+2. Falls noch keine `.env.staging.local` vorhanden ist, kopiere `.env.staging.example` unter diesem Namen. Prüfe die Pfade und setze UID, GID und die lokale Serveradresse. Die beiden Fotoordner müssen identisch sein. Verwende neue, getrennte Speicherorte außerhalb des Projektordners. Der Fotoordner muss existieren. Netzwerkname und Projektname sind `pdc-staging`, der vorgeschlagene Port ist 8097. Für eine andere Staging-Installation die manuelle Einrichtung verwenden.
+3. Wechsle im Terminal in den neuen Projektordner. Prüfe die Werte mit dem ersten Befehl. Er prüft lokal und ändert keine Dateien. Erst beim zweiten Befehl bestätigst du mit **ISOLIERT**, dass der Import gesichert und frei von anderen Zugriffen ist. Wähle für **admin** ein neues Passwort mit mindestens 16 Zeichen.
+
+```sh
+sudo python3 -I scripts/staging.py
+sudo python3 -I scripts/staging.py --einrichten
+```
+
+Der Assistent benötigt Python ab 3.8, Docker und Docker Compose v2. Er baut das Image, prüft oder erstellt das Netzwerk und legt fehlende Ordner sowie den Importmarker an. Er speichert die bestätigten Startwerte in `.env.staging`. Passwörter und Schlüssel bleiben außerhalb dieser Datei. Automatik, Telegram und Übergabe bleiben aus. Web und Scanner erhalten ausschließlich Lesezugriff auf die Fotos. Bei einem Startfehler **nach** dem Speichern der Startdatei kannst du den Start mit `sudo python3 -I scripts/staging.py --start` wiederholen.
+
+4. Warte, bis Web und Scanner im Container Manager als gesund angezeigt werden. Starte erst dann den Writer mit dem folgenden Befehl. Dieser prüft die tatsächlichen Einbindungen vor dem Start.
+
+```sh
+sudo python3 -I scripts/staging.py --writer
+```
+
+5. Öffne die eingestellte Adresse und den Port im Browser. Verwende HTTP nur im vertrauenswürdigen lokalen Netz. Bei der Vorgabe 127.0.0.1 nutze den Tunnel aus Abschnitt 2. Zum Testen ein exaktes Paar im Ordner `Import` suchen, mindestens fünf Minuten alte Kopien verwenden und das Ergebnis unter Quarantäne prüfen. Direkte Dateien im Stammordner sind für Verschiebungen gesperrt.
+
+## Wenn der Start abbricht
+
+| Hinweis im Protokoll | Was zu prüfen ist |
+|---|---|
+| `STAGING_ACK` | Im Assistenten erst nach Prüfung bestätigen. Für die manuelle Einrichtung gilt `ISOLATED_OFFLINE_IMPORT` ausschließlich bei einem wirklich isolierten Import. |
+| `COMPOSE_PROFILES` | Ohne Telegram leer lassen. Den Writer separat starten. Das Basisprojekt bindet die Fotos nur lesend ein. |
+| `STAGING_DIRS` oder Auftragsschlüssel | Die Betriebsart lässt sich bei einer vorhandenen Einrichtung nicht allein in der Startdatei umstellen. Die Ordnerfreigaben, der Index und die Schlüssel gehören zur jeweiligen Instanz. Managed-Daten erhalten und Staging separat einrichten. |
+| `IMPORTMARKER` | Im Fotoordner muss eine lesbare Datei `pdc-isolated-import` mit der eigenen `LIBRARY_ID` liegen. Fremde Marker nicht überschreiben. |
+| `PIDs limit discarded` | Der Docker-Host verwirft die gewünschte Prozessgrenze. Die Einrichtung setzt bei explizit fehlender Unterstützung `PDC_PIDS_LIMIT=0`. Bei unterstützten Systemen bleibt die Grenze 96. Diese Meldung erklärt keinen Fehler beim Lesen von Einstellungen. |
 
 ## 1. Ordner und Rechte einrichten
 
@@ -51,7 +84,7 @@ Einmalig die Datei `pdc-isolated-import` im Staging-Ordner **inbox** anlegen. Ih
 
 ## 3. Starten
 
-Die Einrichtung hat das Image `photo-dedup-center:1.0.0` bereits gebaut. Der folgende Ablauf verwendet es für alle drei Dienste. Für den Betrieb ohne Übergabe die Datei `-f compose.reviewed.yml` bei jedem Aufruf und `--reviewed` beim Writer-Start weglassen.
+Die Einrichtung hat das Image `photo-dedup-center:1.0.1` bereits gebaut. Der folgende Ablauf verwendet es für alle drei Dienste. Für den Betrieb ohne Übergabe die Datei `-f compose.reviewed.yml` bei jedem Aufruf und `--reviewed` beim Writer-Start weglassen.
 
 ```sh
 sudo sh scripts/verify-deployment.sh --network-only pdc-staging

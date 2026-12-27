@@ -25,7 +25,7 @@ def starter():
 
 class SettingSchema(unittest.TestCase):
     def test_all_sections_and_fields(self):
-        self.assertEqual(len(O.HOST), 25)
+        self.assertEqual(len(O.HOST), 26)
         self.assertEqual(len(O.LIVE), 25)
         self.assertEqual(set(O.HOST) | set(O.LIVE), set(O.FIELDS))
         self.assertTrue(all(f.label and len(f.help) > 30 for f in O.FIELDS.values()))

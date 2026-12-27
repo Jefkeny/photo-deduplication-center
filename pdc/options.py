@@ -327,6 +327,14 @@ add(
 )
 add(
     "services",
+    "PDC_PIDS_LIMIT",
+    "Prozesslimit",
+    "96 begrenzt die Zahl der Prozesse und Threads je Container. Nur auf Systemen ohne PID-Unterstützung 0 wählen.",
+    "96",
+    {"96": "96 pro Container", "0": "Kein Limit bei fehlender Unterstützung"},
+)
+add(
+    "services",
     "PUID",
     "Benutzer-ID des Dienstkontos",
     "Die Nummer des Dienstkontos, das auf die Ordner zugreifen darf. Der Befehl id BENUTZER liefert die Zahl hinter uid. Kein Administratorkonto verwenden.",
@@ -503,6 +511,24 @@ def local_ip(value, loop=False):
     )
 
 
+def staging_issues(v):
+    """Fixed diagnostics shared by setup and all three services, safe to log."""
+    if v["LIBRARY_MODE"] != "staging":
+        return []
+    issues = []
+    if v["STAGING_ACK"] != "ISOLATED_OFFLINE_IMPORT":
+        issues.append("STAGING_ACK fehlt oder ist falsch. Nur einen isolierten Offline-Import bestätigen.")
+    if not v["PHOTO_DIR"] or v["STAGING_PHOTO_DIR"] != v["PHOTO_DIR"]:
+        issues.append("PHOTO_DIR und STAGING_PHOTO_DIR müssen denselben Importordner bezeichnen.")
+    notify = v["NOTIFY_ENABLED"] == "true"
+    if v["COMPOSE_PROFILES"] != ("notify" if notify else ""):
+        issues.append(
+            ("COMPOSE_PROFILES=notify setzen." if notify else "COMPOSE_PROFILES leer lassen.")
+            + " Den Writer separat über scripts/start-staging.sh starten."
+        )
+    return issues
+
+
 def host_valid(values):
     v = {k: clean(k, values[k]) for k in HOST}
     staging = v["LIBRARY_MODE"] == "staging"
@@ -537,10 +563,9 @@ def host_valid(values):
                 + " muss außerhalb von Photos und privaten Benutzerordnern liegen."
             )
         paths.append(p)
-    if staging and (not v["STAGING_ACK"] or v["STAGING_PHOTO_DIR"] != v["PHOTO_DIR"]):
-        raise ValueError(
-            "Staging braucht denselben getrennten Importpfad in beiden Feldern und die Bestätigung."
-        )
+    issues = staging_issues(v)
+    if issues:
+        raise ValueError(" ".join(issues))
     if not staging and (v["STAGING_ACK"] or v["STAGING_PHOTO_DIR"]):
         raise ValueError("Im Managed-Betrieb die beiden Staging-Felder leer lassen.")
     write = v["WRITE_ENABLED"] == "true"
@@ -608,6 +633,6 @@ def live_valid(values, host):
 def render_env(values):
     v = host_valid(values)
     return (
-        "# PDC 1.0.0 | Docker-Startwerte | Zugangsdaten bleiben im geschützten Speicher.\n"
+        "# PDC 1.0.1 | Docker-Startwerte | Zugangsdaten bleiben im geschützten Speicher.\n"
         + "".join(f"{k}='{v[k]}'\n" for k in HOST)
     )

@@ -1,6 +1,6 @@
 # Photo Deduplication Center
 
-**Version 1.0.0** · [Programmvergleich](#detaillierter-funktionsvergleich) · [Managed und Staging](#funktionsvergleich-zwischen-managed-und-staging) · [Installation mit Docker](#installation-mit-docker) · [Bedienung](docs/README.md) · [Fotos importieren](docs/STAGING.md) · [Lizenzen und Haftung](#lizenzen)
+**Version 1.0.1** · [Programmvergleich](#detaillierter-funktionsvergleich) · [Managed und Staging](#funktionsvergleich-zwischen-managed-und-staging) · [Installation mit Docker](#installation-mit-docker) · [Bedienung](docs/README.md) · [Fotos importieren](docs/STAGING.md) · [Lizenzen und Haftung](#lizenzen)
 
 Photo Deduplication Center (PDC) findet doppelte und ähnliche Fotos in deiner Sammlung. Im Browser vergleichst du zwei Aufnahmen und entscheidest, welche du behalten möchtest. **Beim ersten Start bleiben alle Fotos an ihrem Platz.**
 
@@ -31,7 +31,7 @@ PDC berücksichtigt unter anderem Auflösung und Schärfe. Die Empfehlung hilft 
 
 Wie unterscheiden sich die Programme bei der Fotosuche und im täglichen Betrieb? **✅** bedeutet dokumentiert, **—** bedeutet in den verlinkten Quellen nicht eindeutig belegt. Zusätze nennen Voraussetzungen oder Einschränkungen.
 
-| Funktion | PDC 1.0.0 | Czkawka | Visual Similarity DIF | Duplicate Photo Cleaner | Duplicate Cleaner Pro | AllDup |
+| Funktion | PDC 1.0.1 | Czkawka | Visual Similarity DIF | Duplicate Photo Cleaner | Duplicate Cleaner Pro | AllDup |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | Identische Fotos finden | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Ähnliche Fotos finden | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -93,6 +93,8 @@ Die Automatik ist anfangs ausgeschaltet. Sie gilt nur für geeignete, exakt iden
 Bitte lies vor der Einrichtung die [Hinweise zu Lizenzen, Eigenverantwortung und Haftung](#lizenzen).
 
 Diese Anleitung startet PDC im Lesemodus. Probiere den ersten Scan mit einem Ordner voller Testkopien aus. Bewahre eine getrennte Sicherung deiner Fotos auf.
+
+**Für Staging** gibt es eine [eigene Einrichtung mit Startprüfung](docs/STAGING.md#schnellstart-für-einen-getrennten-test). Lass das Managed-Projekt unverändert. Staging braucht eine eigene Datenbank, eigene Zugangsdaten und einen isolierten Importordner. Der Writer startet separat.
 
 ### 1. Voraussetzungen prüfen
 
@@ -181,7 +183,7 @@ Du entscheidest eigenverantwortlich über Installation, Konfiguration, Zugriffsr
 
 Bei Weitergabe des PDC-Quellcodes müssen Urhebervermerk, Lizenzbedingungen und Haftungsausschluss erhalten bleiben. Bei Weitergabe in Binärform gehören sie in die Dokumentation oder sonstige mitgelieferte Materialien. **Das Dockerfile kopiert die [PDC-Lizenz](LICENSE) nicht automatisch ins Image.** Die Namen der Rechteinhaber und Mitwirkenden dürfen nur mit deren vorheriger ausdrücklicher schriftlicher Erlaubnis zur Empfehlung oder Bewerbung abgeleiteter Produkte verwendet werden.
 
-### Lizenzübersicht für PDC 1.0.0
+### Lizenzübersicht für PDC 1.0.1
 
 | Bestandteil | Lizenzangaben und Hinweise |
 |---|---|

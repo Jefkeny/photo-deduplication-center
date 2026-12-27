@@ -1,13 +1,19 @@
-Photo Deduplication Center 1.0.0
+Photo Deduplication Center 1.0.1
 Prüfstand für den Quellcode unter Linux
 
 Bestanden
-- Alle 155 automatisierten Anwendungstests.
+- Alle 161 automatisierten Anwendungstests.
 - Selbsttest für Bildqualität und Ähnlichkeit mit den lokal zusammengefügten Modelldateien.
+- Staging unter Linux mit temporären Verzeichnissen und separatem Schlüsselspeicher.
+  Web-Vorprüfung, Scanner, Writer und SQLite-Integrität erfolgreich. Die Prüfung
+  echter Container-Mounts war für diesen lokalen Prozesslauf deaktiviert.
+- Startassistent unter Python 3.8.15 mit simulierten Docker-Aufrufen.
+- Gunicorn über Loopback mit Formularanmeldung, CSRF, Bildvorschau, Modellscan,
+  Scanner-Neustart, Cache und Dateiintegrität an synthetischen Testbildern.
 - Prüfung der Docker-Konfiguration mit Compose 2.20.1 und 2.40.3.
-  Jeweils geprüft wurden Lesemodus, Schreibdienst, Telegram, HTTPS,
+  Je zehn Varianten. Geprüft wurden Lesemodus, Schreibdienst, Telegram, HTTPS,
   getrennter Import und Import mit Übergabe in die Bibliothek.
-- Alle geprüften Konfigurationen verwenden das Image photo-dedup-center:1.0.0.
+- Alle geprüften Konfigurationen verwenden das Image photo-dedup-center:1.0.1.
   Weboberfläche und Scanner haben jeweils nur Lesezugriff auf den Fotoordner.
 
 Offen

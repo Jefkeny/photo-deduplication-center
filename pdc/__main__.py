@@ -4,8 +4,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import core, service_log
-from .startup import Startup, emit, validate_binding
+from . import core, options, service_log
+from .startup import SettingError, Startup, emit, validate_binding
 
 os.umask(0o077)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -14,10 +14,20 @@ role = sys.argv[1] if len(sys.argv) > 1 else "init"
 
 def validate_service(boot):
     if core.vault.active():
+        host = options.current_host()
+        if host["LIBRARY_MODE"] == "staging":
+            boot.step(
+                "STAGING",
+                "Importpfad, Freigabe und Startprofil prüfen",
+                "Eigene .env.staging und compose.staging.yml verwenden.",
+            )
+            issues = options.staging_issues(host)
+            if issues:
+                raise SettingError(" ".join(issues))
         boot.step(
             "EINSTELLUNGEN",
             "Geschützte Einstellungen lesen",
-            "Ordner und Rechte der Einrichtung prüfen.",
+            "PDC_CONFIG_DIR/options/settings.json sowie Eigentümer und Zugriffsrechte prüfen.",
         )
         core.vault.refresh()
     core.validate_runtime(role, step=boot.step)

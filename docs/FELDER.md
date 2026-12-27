@@ -1,4 +1,4 @@
-# Einstellungen in PDC 1.0.0
+# Einstellungen in PDC 1.0.1
 
 Öffne **Einstellungen** und suche nach dem Feldnamen oder einem Begriff wie „Zoom“. Die Vorgaben gelten für Managed. Staging nutzt eigene Ordner und Port 8097. Für Passwörter und Schlüssel gibt es eigene Formulare. Schreibe sie nicht in die Startdatei.
 
@@ -79,6 +79,7 @@ Im Browser ändern. Für diese Werte muss das Docker-Projekt anschließend neu e
 | Schreibdienst erlauben | `WRITE_ENABLED` | Aus | Managed sichert eine Kopie. Nur Staging darf Dateien im Import verschieben. In Managed zusätzlich das Profil Writer wählen. |
 | Telegram-Versand erlauben | `NOTIFY_ENABLED` | Aus | Wenn eingeschaltet, werden zusammengefasste Meldungen an Telegram gesendet. Keine Fotos. Zuerst Token und Empfänger unter Zugang speichern. |
 | Zusatzdienste beim Start | `COMPOSE_PROFILES` | Keine | Wähle die Dienste passend zu den beiden Schaltern. Der Staging-Writer startet aus Sicherheitsgründen über das geprüfte Startskript. |
+| Prozesslimit | `PDC_PIDS_LIMIT` | 96 | Anzahl der Prozesse und Threads je Container. Der Assistent setzt 0, wenn Docker keine PID-Grenze unterstützt. |
 | Speichergrenze für den Scanner | `SCAN_RAM` | 4g | Docker begrenzt den Arbeitsspeicher des Scanners. 4g bedeutet 4 GiB. Lass genügend Speicher für das System und andere Dienste übrig. |
 | Benutzer-ID des Dienstkontos | `PUID` | leer | Die Nummer des Dienstkontos, das auf die Ordner zugreifen darf. Der Befehl id BENUTZER liefert die Zahl hinter uid. Kein Administratorkonto verwenden. Erlaubt sind 1 bis 2147483647. |
 | Gruppen-ID des Dienstkontos | `PGID` | leer | Die Gruppe des Dienstkontos. Verwende die Zahl hinter gid aus derselben Abfrage. 0 ist gesperrt. Erlaubt sind 1 bis 2147483647. |

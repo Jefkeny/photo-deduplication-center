@@ -656,6 +656,10 @@ def validate_hosts(role):
     wants_write = role == "writer" and staging_enabled()
     readonly = bool(os.statvfs(PHOTOS).f_flag & os.ST_RDONLY)
     if readonly == wants_write:
+        if wants_write:
+            raise SettingError(
+                "Der Staging-Writer braucht compose.staging.yml. Mit scripts/start-staging.sh starten."
+            )
         raise RuntimeError("Fotomount entspricht nicht der Betriebsart")
 
 
@@ -744,7 +748,15 @@ def validate_runtime(role=None, *, step=silent):
     if flag("REVIEWED_ENABLED") and not (staging_enabled() and flag("WRITE_ENABLED")):
         raise SettingError("Übergabe nur für Staging mit Writer. compose.reviewed.yml prüfen.")
     if flag("WRITE_ENABLED"):
-        job_secret()
+        try:
+            job_secret()
+        except (RuntimeError, OSError, KeyError):
+            if not vault.active():
+                raise
+            raise SettingError(
+                "Auftragsschlüssel nicht lesbar. PDC_CONFIG_DIR und PDC_KEYS_DIR müssen zu "
+                "LIBRARY_MODE und LIBRARY_ID gehören. Managed und Staging getrennt einrichten."
+            ) from None
     if role == "writer" and not flag("WRITE_ENABLED"):
         raise RuntimeError("Schreibfreigabe fehlt")
     for key in ("PROTECTED_DIRS", "PREFERRED_DIRS", "AUTO_DIRS", "STAGING_DIRS"):
@@ -762,6 +774,11 @@ def validate_runtime(role=None, *, step=silent):
     if mode == "staging":
         if os.getenv("STAGING_ACK") != "ISOLATED_OFFLINE_IMPORT":
             raise RuntimeError("Staging nur mit expliziter Offline-Freigabe")
+        step(
+            "IMPORTMARKER",
+            "Freigabe des isolierten Imports prüfen",
+            "Die Datei pdc-isolated-import in PHOTO_DIR muss lesbar sein und nur die LIBRARY_ID enthalten.",
+        )
         with open_photo(PHOTOS, "pdc-isolated-import") as f:
             if (
                 not os.getenv("LIBRARY_ID")
@@ -770,9 +787,9 @@ def validate_runtime(role=None, *, step=silent):
             ):
                 raise RuntimeError("Staging-Marker fehlt oder stimmt nicht")
         if not prefixes("STAGING_DIRS"):
-            raise RuntimeError("STAGING_DIRS fehlt")
+            raise SettingError("STAGING_DIRS fehlt. Mindestens einen Import-Unterordner freigeben.")
         if not all(below(folder, prefixes("STAGING_DIRS")) for folder in prefixes("AUTO_DIRS")):
-            raise RuntimeError("AUTO_DIRS außerhalb des Importbereichs")
+            raise SettingError("AUTO_DIRS außerhalb des Importbereichs.")
 
 
 def staging_enabled():

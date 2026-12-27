@@ -17,7 +17,7 @@ COPY scripts/fetch_models.py /app/scripts/fetch_models.py
 COPY pdc/ /app/pdc/
 FROM runtime AS validation
 COPY tests/ /app/tests/
-COPY scripts/einrichten.py /app/scripts/einrichten.py
+COPY scripts/einrichten.py scripts/staging.py /app/scripts/
 USER 65534:65534
 RUN python scripts/fetch_models.py --root /models && python -m pdc selftest && python -m unittest discover -s tests -v && python -c 'from pdc import __version__; print(__version__)' > /tmp/validated-version
 FROM runtime

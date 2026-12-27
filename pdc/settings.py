@@ -53,6 +53,7 @@ def json_draft():
     import json
 
     d = json.loads(V.read(V.home() / "ui" / "docker.json"))
+    d.setdefault("PDC_PIDS_LIMIT", O.current_host()["PDC_PIDS_LIMIT"])
     return O.host_valid(d)
 
 

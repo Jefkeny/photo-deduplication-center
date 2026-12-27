@@ -13,6 +13,7 @@ from contextvars import ContextVar
 from pathlib import Path
 
 from . import options as O
+from .startup import SettingError
 
 _SNAPSHOT = ContextVar("pdc_options", default=None)
 SERIAL = threading.RLock()
@@ -86,10 +87,26 @@ def load(group):
 
 def refresh():
     if active():
-        snap = load("options")
-        if set(snap) != set(O.LIVE):
-            raise RuntimeError("Einstellungsdatei unvollständig.")
-        _SNAPSHOT.set(O.live_valid(snap, O.current_host()))
+        try:
+            snap = load("options")
+        except (json.JSONDecodeError, UnicodeError):
+            raise SettingError("options/settings.json ist kein gültiges UTF-8-JSON. Sicherung prüfen.") from None
+        if not isinstance(snap, dict) or set(snap) != set(O.LIVE):
+            raise SettingError("options/settings.json ist unvollständig. Passende Sicherung prüfen.")
+        host = O.current_host()
+        if host["LIBRARY_MODE"] == "staging" and not snap["STAGING_DIRS"]:
+            raise SettingError(
+                "STAGING_DIRS ist leer. Keine Managed-Einstellungen übernehmen. "
+                "Staging separat mit eigener LIBRARY_ID, DATA_DIR, PDC_CONFIG_DIR und PDC_KEYS_DIR einrichten."
+            )
+        try:
+            validated = O.live_valid(snap, host)
+        except ValueError:
+            raise SettingError(
+                "Gespeicherte Einstellungen passen nicht zur Betriebsart oder sind ungültig. "
+                "STAGING_DIRS, AUTO_DIRS, AUTO_QUARANTINE und WRITE_ENABLED prüfen."
+            ) from None
+        _SNAPSHOT.set(validated)
     else:
         _SNAPSHOT.set(None)
 

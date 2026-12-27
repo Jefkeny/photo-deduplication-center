@@ -1,4 +1,4 @@
-# Fotos prüfen mit PDC 1.0.0
+# Fotos prüfen mit PDC 1.0.1
 
 [Installation mit Docker](../README.md#installation-mit-docker) · [Alle Einstellungen](FELDER.md) · [Getrennten Import einrichten](STAGING.md)
 

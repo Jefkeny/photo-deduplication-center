@@ -6,6 +6,7 @@
 !scripts/
 !scripts/fetch_models.py
 !scripts/einrichten.py
+!scripts/staging.py
 !tests/
 !tests/*.py
 !models/

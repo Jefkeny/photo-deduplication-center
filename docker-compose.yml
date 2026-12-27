@@ -1,10 +1,10 @@
 x-common: &common
-  image: photo-dedup-center:1.0.0
+  image: photo-dedup-center:1.0.1
   build:
     context: .
   user: "${PUID:?Benutzer-ID setzen}:${PGID:?Gruppen-ID setzen}"
   restart: unless-stopped
-  pids_limit: 96
+  pids_limit: ${PDC_PIDS_LIMIT:-96}
   init: true
   read_only: true
   tmpfs:
@@ -24,6 +24,7 @@ x-policy: &policy
   NOTIFY_ENABLED: "${NOTIFY_ENABLED:-false}"
   LIBRARY_ID: "${LIBRARY_ID:?Eindeutige Bibliotheks-ID setzen}"
   LIBRARY_MODE: "${LIBRARY_MODE:-managed}"
+  PDC_PROFILES: "${COMPOSE_PROFILES:-}"
   STAGING_ACK: "${STAGING_ACK:-}"
   WRITE_ENABLED: "${WRITE_ENABLED:-false}"
   OUTBOX_ROOT: /outbox
@@ -103,7 +104,7 @@ services:
       HTTPS_REQUIRED: "${HTTPS_REQUIRED:-false}"
       PUID: "${PUID:-}"
       PGID: "${PGID:-}"
-      PDC_PROFILES: "${COMPOSE_PROFILES:-}"
+      PDC_PIDS_LIMIT: "${PDC_PIDS_LIMIT:-96}"
       PDC_TLS_CERT_PATH: "${PDC_TLS_CERT_PATH:-}"
       PDC_TLS_KEY_PATH: "${PDC_TLS_KEY_PATH:-}"
       PDC_TLS_NAME: "${PDC_TLS_NAME:-}"

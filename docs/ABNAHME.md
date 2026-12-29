@@ -7,14 +7,14 @@
 - Lege in Main zwei Kopien von A unter verschiedenen Namen und ein anderes Bild B ab.
 - Lege in Secondary eine identische Kopie von A, eine verkleinerte Kopie von B, zwei unterschiedliche Serienbilder und eine neue Aufnahme C ab.
 - Ergänze in einem eigenen Ordner ein zusammengehöriges HEIC/MOV-Paar, ein RAW/JPEG-Paar mit XMP und eine unlesbare Testdatei. Bewahre die unveränderten Vorlagen außerhalb aller eingebundenen Pfade auf.
-- Beginne ohne Secondary-Automatik. Halte die Löschfrist immer auf 0. Die Schutzfrist beträgt standardmäßig 60 Minuten. Du kannst sie für den Test nach abgeschlossenen Kopiervorgängen auf eine Minute setzen. Die Frist berücksichtigt auch die letzte Änderung am Dateieintrag.
+- Beginne ohne Secondary-Automatik. Für die spätere Prüfung von Verschiebungen nutze eine getrennte Testinstallation mit SECONDARY_RO=false und nur entbehrlichen Kopien. Halte die Löschfrist immer auf 0. Die Schutzfrist beträgt standardmäßig 60 Minuten. Du kannst sie für den Test nach abgeschlossenen Kopiervorgängen auf eine Minute setzen. Die Frist berücksichtigt auch die letzte Änderung am Dateieintrag.
 
 ## Soll-Ergebnisse
 
 | ID | Schritt | Erwartung | Status auf dem Zielgerät |
 |---|---|---|---|
-| A01 | Die Vorlage mit einem eigenen Testport installieren | GHCR-Download ohne lokalen Build, ein Docker-Projekt, einmalig `setup` mit Exit-Code 0, vier laufende Dienste, keine fehlende Outbox-Variable. Web und Scanner sehen Main und Secondary nur lesend. Writer sieht Main nur lesend und nur das Ziel separat schreibbar. | UNVERIFIED |
-| A02 | Browser privat öffnen, Code aus `config/ui/Einrichtungscode.txt` eingeben und Konto anlegen | Kein Pfad vor dem richtigen Code. Danach eigene PDC-Anmeldung. Keine Bildvorschau ohne Sitzung. | UNVERIFIED |
+| A01 | Die Vorlage mit einem eigenen Testport installieren | GHCR-Download ohne lokalen Build, ein Docker-Projekt, einmalig `setup` mit Exit-Code 0, vier laufende Dienste, keine fehlende Outbox-Variable. Web und Scanner sehen Main und Secondary nur lesend. Writer sieht Main nur lesend. Bei Import sind Ziel und Quarantäne separat schreibbar. Secondary ist bei SECONDARY_RO=true schreibgeschützt. | UNVERIFIED |
+| A02 | Browser privat öffnen, Code aus `config/ui/Einrichtungscode.txt` eingeben und Konto anlegen | Kein privater Bibliothekspfad vor dem richtigen Code. Danach eigene PDC-Anmeldung. Keine Bildvorschau ohne Sitzung. | UNVERIFIED |
 | A03 | Manuell scannen und wiederholen | Main-Paare und quellübergreifende Vergleiche sichtbar. Kein Main-Foto verändert. Unveränderte Medien nutzen den Cache. | UNVERIFIED |
 | A04 | Vergleich groß öffnen, Zoom verändern und Smartphone prüfen | Grün und Rot mit Beschriftung. Am Desktop nebeneinander, auf schmalem Display untereinander. | UNVERIFIED |
 | A05 | Simulation aktivieren und exakte Secondary-Automatik einschalten | Vor Freigabe bleibt A am Ort. Nach Bestätigung verschwindet nur die passende Secondary-Kopie in die Quarantäne. Beide Main-Kopien bleiben. | UNVERIFIED |
@@ -22,7 +22,7 @@
 | A07 | Ähnliche Bilder prüfen und beide behalten | Die markierten Aufnahmen sind geschützt. Ein neues zusätzliches Exemplar wird eigenständig bewertet. | UNVERIFIED |
 | A08 | Eine identische Mehrdateigruppe und eine mit abweichender MOV- oder XMP-Datei prüfen | Nur die vollständige identische Gruppe kommt für die Standardautomatik infrage. Abweichende Bestandteile bleiben zusammen zur Prüfung. Defekte Dateien blockieren keinen anderen lesbaren Ordner. | UNVERIFIED |
 | A09 | Offene Secondary-Vergleiche abschließen, zwei Unterordner für die Übernahme auswählen | Vorschau enthält nur diese Auswahl. Erst nach Bestätigung erscheint sie im festgelegten Ziel. Bei Namenskonflikten wird nichts überschrieben. | UNVERIFIED |
-| A10 | Den Moduswechsel mit falschem und dann korrektem Passwort prüfen | Falsche oder fehlende Risikobestätigung ändert nichts. Erst der verifizierte Host-Auftrag erstellt den Writer neu. Web und Scanner behalten den Leseschutz. | UNVERIFIED |
+| A10 | Den Moduswechsel mit falschem und dann korrektem Passwort prüfen | Falsche oder fehlende Risikobestätigung ändert nichts. Die Schreibfreigabe erfordert einen gültigen Auftrag und die passende, neu angewandte Einbindung. Web und Scanner behalten den Leseschutz. | UNVERIFIED |
 | A11 | Im freigegebenen Main bei einem exakten Paar das Original bestimmen | Ohne Auswahl bleibt das Paar erhalten. Nach Vorschau und Bestätigung wandert nur die andere Kopie in Quarantäne. Rückgabe prüfen und anschließend zu Manuell zurückkehren. | UNVERIFIED |
 | A12 | Bei pausierter Arbeit einer Testquelle vorübergehend Leserechte entziehen, erreichbare Testquelle ergänzen, fortsetzen und erneut prüfen | Ausfall im Dashboard. Erreichbare neue Aufnahme wird erfasst, bisherige Entscheidungen bleiben. Alle Dateiaktionen bleiben gesperrt. Nach Rechtewiederherstellung vollständigen Abgleich abwarten. | UNVERIFIED |
 | A13 | Einen Scan pausieren, fortsetzen und erst im Leerlauf die Container neu starten | Konto, Einstellungen, Index, Schutzentscheidungen und Journal bleiben erhalten. Keine ungeprüfte Wiederholung offener Schreibaufträge. | UNVERIFIED |

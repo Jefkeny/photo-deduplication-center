@@ -4,6 +4,8 @@ Alle Dienste laufen mit demselben Image `ghcr.io/jefkeny/photo-deduplication-cen
 
 [Einrichtung ohne SSH](README.md) · [Container-Paket](https://github.com/users/Jefkeny/packages/container/package/photo-deduplication-center) · [Workflow](../.github/workflows/publish.yml) · [Ergebnisse](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml)
 
+Der [Veröffentlichungslauf für 2.0.0-rc.2](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52625569614) hat beide Plattformen und den anonymen Pull bestätigt. Der Image-Index hat den Digest `sha256:7a703794ac71cd03f75e1cc2a67abd7c45b5e0865c21a04bec21a1ce6419aeeb`.
+
 ## Prüfen
 
 - Bei `pull access denied for pdc-local` wird noch eine alte Compose-Datei verwendet. Prüfe die Projektansicht in DSM.

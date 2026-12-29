@@ -1,6 +1,15 @@
 # Prüfprotokoll · PDC 2.0.0-rc.2
 
-**Abnahme auf einem physischen Synology-NAS offen.** Getestet wird die Einrichtung mit einem leeren Projektverzeichnis, relativen Pfaden und einem zweiten Aufbau mit absoluten Pfaden. Die lokalen Tests umfassen 45 Python-Tests und die Auswertung der Compose-Datei mit 2.20.1 und 2.40.3. Für die Containerstarts und die Registrierung gelten die [Ergebnisse der jeweiligen GitHub-Aktion](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml).
+**Stand 29.12.2026. Abnahme auf einem physischen Synology-NAS offen.** [GitHub Actions · Lauf 52625569614](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52625569614) hat [den Stand fb8c87e](https://github.com/Jefkeny/photo-deduplication-center/commit/fb8c87e3fc151b6a804b9a55e761bfc81750cd34fb1f001af5105a715390e9c5) erfolgreich gebaut, gestartet und veröffentlicht.
+
+| Prüfung | Ergebnis | Nachweis |
+|---|---|---|
+| Leerer Projektordner im Muster `volume1/docker/PDC` | PASS unter Linux | [AMD64](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52625569614/job/162850678608) und [ARM64](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52625569614/job/162850679064) mit je 45 erfolgreichen Python-Tests. Kein Host-Skript im Testprojekt. Der Dienst `setup` endete mit 0. Die vier laufenden Container meldeten Healthy. |
+| Webzugang und Neustart | PASS unter Linux | Der [Containertest](../tests/gui_containers.sh) prüfte die HTTP-Formulare für Code, Konto und Login. Nach dem erneuten Erstellen blieben die Prüfsummen von Konto, Layout und drei Schlüsseln erhalten. SQLite meldete bei quick_check den Zustand ok. |
+| Separate Testbibliotheken | PASS für die Einbindungen | Ein zweiter Start je Architektur prüfte die Mounts für Main, Secondary, Quarantäne und Ziel. Nur der Writer erhielt die vorgesehenen Schreibrechte an den Medien. |
+| Image | PASS | [Veröffentlichung und Pull ohne Anmeldung](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52625569614/job/162851449357) für den gemeinsamen Tag `2.0.0-rc.2`. Image-Index `sha256:7a703794ac71cd03f75e1cc2a67abd7c45b5e0865c21a04bec21a1ce6419aeeb`. |
+| Lokaler Test | PASS im geprüften Umfang | Compose 2.20.1 und 2.40.3 mit Python 3.8.15. Je zwei direkte Vorlagen und vier Host-Konfigurationen. Zusätzlich 45 Python-Tests, Prüfung der Scanner- und Writer-Prozesse, Chromium mit Desktop- und Mobilansicht. Die zwei synthetischen JPEG-Kopien aus dem Testpaket erschienen bei der lokalen Prüfung sofort als ein exaktes Paar. Die Dateien blieben unverändert. |
+| Synology DSM | UNVERIFIED | Prüfung mit der lokal installierten Container-Manager-Version, File Station und DSM-ACLs, Btrfs, NAS-Neustart und Synology Photos steht aus. Die Tests enthalten keine privaten Bilder. |
 
 ## Frühere Messungen · 2.0.0-rc.1
 

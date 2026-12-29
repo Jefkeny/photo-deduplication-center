@@ -16,7 +16,7 @@ Die Ersteinrichtung läuft über File Station, Container Manager und Browser. Au
 3. Öffne im Projektordner über File Station **config → ui → Einrichtungscode.txt**. Kopiere den einmaligen Code. Er erscheint in keinem Containerprotokoll. Behandle ihn bis zur Einrichtung wie ein Passwort.
 4. Öffne die lokale Adresse der NAS mit dem konfigurierten Port, etwa `http://192.168.1.50:8096`. Verwende für HTTP nur ein vertrauenswürdiges Testnetz und ein separates Testpasswort. Über HTTP werden Zugangsdaten unverschlüsselt übertragen. Verwende für echten Betrieb HTTPS. Keine Internetfreigabe einrichten.
 5. Gib den Code ein, richte Benutzer und Passwort mit mindestens 16 Zeichen ein und prüfe die Testpfade. Telegram ist optional. Nach Abschluss wird der Code ungültig. Melde dich mit dem neuen Konto an.
-6. Main startet schreibgeschützt. Die Schutzfrist beträgt 60 Minuten seit der letzten Dateiänderung einschließlich der Änderung des Dateieintrags. Für einen schnellen Test unter **Einstellungen** auf eine Minute setzen, speichern, mindestens eine Minute nach dem Entpacken warten und erneut prüfen. Keine echten Fotos zum Testen verwenden.
+6. Main startet schreibgeschützt. Öffne nach dem ersten Scan den Bereich **Vergleiche**. Sind Testkopien enthalten, sollte ein exaktes Paar angezeigt werden. Die Schutzfrist von 60 Minuten betrifft Dateiaktionen. Für die Anzeige von Duplikaten musst du sie nicht verkürzen.
 
 ## 3. Startwerte
 

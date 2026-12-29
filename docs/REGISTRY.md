@@ -6,6 +6,8 @@ PDC 2.0.0-rc.1 verwendet für Web, Scanner, Writer und Notify dieselbe Image-Ver
 
 ## Download prüfen
 
+Der [Veröffentlichungslauf](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52536958208) hat die Version mit und ohne Registry-Anmeldung abgerufen. Der geprüfte Digest des gemeinsamen Image-Index ist `sha256:1464e753b378c2675055ba75a1b003ee4685cae521ff1b55f975bf62f3b529d3`.
+
 Prüfe zunächst, ob das Paket für deine Architektur veröffentlicht und erreichbar ist. Der Aufruf lädt nur das Image. Er startet keine Container und verarbeitet keine Bilder.
 
 ```bash
@@ -22,7 +24,17 @@ Bei Erfolg steht das Image unter **Container Manager → Image**. Ein normaler S
 | `no matching manifest` | Prüfe `sudo docker info` und die im Paket veröffentlichten Plattformen. Ziel sind Linux amd64 und arm64. |
 | Fehlender Ordner, fehlendes `layout.json` oder Schlüssel | Erst einmalig den Host-Assistenten ausführen. Docker braucht die vorbereiteten Einbindungen. |
 
-## Für eine vorhandene RC-Installation
+## Schnellweg für das bereits entpackte Abnahme-ZIP
+
+Wenn du die ursprüngliche Datei `PDC_2.0.0-rc.1_Abnahme.zip` verwendest und der Erststart wegen `pdc-local` scheiterte, kannst du die Originalskripte dieses ZIP weiterverwenden. Ersetze in der bestehenden `.env` die Zeile `PDC_IMAGE=pdc-local:2.0.0-rc.1` durch
+
+```dotenv
+PDC_IMAGE=ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1
+```
+
+Dein bisheriges `docker-compose.yaml` liest diese Variable für alle vier Dienste aus. Wenn die Ersteinrichtung noch fehlt, folge den Berechtigungsschritten der [Anleitung](README.md) und verwende im richtigen Projektordner `sudo python3 -I scripts/host.py setup`. Liegt bereits eine vollständige Einrichtung mit `config/layout.json` vor, nach Sicherung stattdessen `sudo python3 -I scripts/host.py reconfigure` ausführen. Verwende nur einen dieser beiden Befehle. In der neuen GitHub-Fassung steht die Image-Referenz unmittelbar in der YAML.
+
+## Umstieg auf die Hostskripte aus GitHub
 
 Verwende die geprüfte Fassung von `scripts/host.py` aus diesem Repository. Kontrolliere vor der Übernahme die Dateien und sichere den Projektordner. Die vorhandenen Laufzeitordner `config`, `keys`, `data`, `outbox` sowie deine eigene `.env` bleiben erhalten. Die ursprüngliche Compose-Datei einer bereits eingerichteten RC-Installation im Projektordner belassen. Der neue Assistent vergleicht sie mit der alten Vorlage und erzeugt danach die zur eigenen Installation passende neue Fassung.
 

@@ -26,7 +26,7 @@ Zu einer Aufnahme gehörende Dateien werden gemeinsam behandelt. Neben JPEG und 
 
 ## Installation mit Docker
 
-Die [Compose-Datei](docker-compose.yaml) verwendet `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1`. Auf dem Docker-Host ist kein lokaler Build nötig. Prüfe vor dem Start, ob die [Veröffentlichung](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml) abgeschlossen ist und der [Download](docs/REGISTRY.md) funktioniert.
+Die [Compose-Datei](docker-compose.yaml) verwendet `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1`. Auf dem Docker-Host ist kein lokaler Build nötig. Der [Veröffentlichungslauf](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52536958208) hat die Container für Linux AMD64 und ARM64 gestartet und den [Download ohne Anmeldung](docs/REGISTRY.md) geprüft.
 
 1. Entpacke das [Projekt als ZIP](https://github.com/Jefkeny/photo-deduplication-center/archive/refs/heads/main.zip) in ein neues Verzeichnis. Lege daneben die Fototestordner an.
 2. Kopiere `.env.example` einmalig nach `.env`. Prüfe Dienstkonto, LAN-Adresse, freien Port und die Fotopfade. Ändere weder `EPOCH` noch `MAIN_RO` von Hand.

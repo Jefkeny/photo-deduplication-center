@@ -2,7 +2,20 @@
 
 **Stand 29.12.2026. Ergebnis für den Produktivbetrieb auf der NAS bleibt UNVERIFIED.** Das Paket ist für die eigene Abnahme mit Testkopien vorgesehen. Die lokale Prüfung verwendet eine getrennte Testumgebung. Die Ergebnisse von GitHub Actions sind [separat einsehbar](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml). Grundlage war der lokale PDC-Stand 1.0.1, entsprechend dem hier vorliegenden Git-Stand 13976c3. Die Abnahmefassung wird separat eingerichtet.
 
-## Tatsächlich geprüft
+## Docker-Image auf GitHub
+
+[GitHub Actions · Lauf 52536958208](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52536958208) hat den Stand `8a45305` verarbeitet. Der gemeinsame Tag lautet `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1`. Der geprüfte Image-Index hat den Digest `sha256:1464e753b378c2675055ba75a1b003ee4685cae521ff1b55f975bf62f3b529d3`.
+
+| Prüfschritt | Ergebnis | Nachweis |
+|---|---|---|
+| Linux AMD64 | PASS | [Build und Start](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52536958208/job/162544578319) mit 37 bestandenen Tests. Web, Scanner, Writer und Notify meldeten Healthy. |
+| Linux ARM64 | PASS | [Build und Start](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52536958208/job/162544578734) mit 37 bestandenen Tests. Alle vier Dienste meldeten Healthy. |
+| Veröffentlichung | PASS | [Registry-Protokoll](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52536958208/job/162545203877) mit beiden Architekturen, erfolgreichem authentifiziertem Pull und erneutem Pull mit leerer Docker-Konfiguration. |
+| Alte RC-Vorlage | PASS für die Konfiguration | In der bisherigen ZIP-Fassung genügte `PDC_IMAGE=ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1` für alle vier Dienste. Mit beiden Compose-Versionen vor und nach dem Vorbereiten der Pfade geprüft. |
+
+Die Runner verwendeten temporäre Testverzeichnisse. Eine Abnahme auf einem physischen NAS, mit seinen Dateisystemrechten und seiner Foto-App, steht weiter aus.
+
+## Lokale Prüfung
 
 | Bereich | Ergebnis | Nachweis und Grenze |
 |---|---|---|
@@ -12,11 +25,11 @@
 | Docker Compose | PASS für die Konfiguration | Python 3.8.15 und Compose 2.20.1 sowie 2.40.3. Je vier Renderings mit null, einem oder zwei Secondary-Ordnern, PID-Limit an oder aus und beiden Main-Zugriffsarten. Docker-Auskunft über PID-Unterstützung simuliert. Der Compose-Parser lief tatsächlich. |
 | Host-Auftrag für den Moduswechsel | PARTIAL | Kennwort, Warnbestätigung, signierter Auftrag, neue Freigabekennung und Rückwechsel geprüft. Der Befehl für das Neuerstellen nur des Writers wurde im Test abgefangen. |
 | Lokale Modelle | PASS für Initialisierung und Testbilder | Alle drei SHA-256-Werte geprüft. CPU-Inferenz mit OpenCV, MobileNetV2 und BRISQUE an generierten Bildern. HEIC wurde erzeugt, gelesen und ausgewertet. Keine repräsentative Trefferquote. |
-| Python-Abhängigkeiten | PASS für die Paketprüfung | Binärpakete mit Hashprüfung für CPython 3.12 unter Linux x86-64 und ARM64 heruntergeladen. Frische Installation und `pip check` unter x86-64. Die ARM64-Pakete wurden nicht ausgeführt. |
+| Python-Abhängigkeiten | PASS für die Paketprüfung | Binärpakete mit Hashprüfung für CPython 3.12 unter Linux x86-64 und ARM64 heruntergeladen. Frische Installation und `pip check` unter x86-64. Der separate ARM64-Lauf auf GitHub ist oben dokumentiert. |
 | Statische Prüfung | PASS im geprüften Umfang | Ruff, Gunicorn-Konfiguration, Hashlisten und Archivstruktur. Keine umfassende Prüfung auf veröffentlichte Schwachstellen. |
 | Telegram | PARTIAL | Zugang verschlüsselt, Entschlüsselung und reduzierte Ereignismeldung geprüft. Kein realer Versand. |
 | Löschfrist | PARTIAL | Ein Versuch ohne signierte Zustimmung wurde im Test abgewehrt. Die tatsächliche endgültige Löschung wurde nicht ausgeführt. |
-| DSM und Docker-Betrieb | UNVERIFIED | Kein Docker-Daemon und keine NAS im lokalen Prüfsystem. Image-Build, Basisimage auf der Zielarchitektur, Linux-Mounts unter DSM, ACL, Aufgabenplaner, NAS-Neustart, Btrfs, Reverse Proxy, Photos-Alben und produktive Last bleiben offen. |
+| DSM und Synology Photos | UNVERIFIED | Dateisystemrechte und Mounts unter DSM, Btrfs, Aufgabenplaner, NAS-Neustart, Reverse Proxy, Photos-Alben und produktive Last sind offen. |
 
 Wichtige Korrekturen aus der Prüfung waren die Browser-Anmeldung bei Formularen, ein eigener Docker-Projektname, sichere Prüfung des Writer-Wechsels, ein vollständiger Abgleich nach Bibliotheksausfall und eine Sperre bei nachträglich hinzugekommenen Begleitdateien. Ein Formatierungsproblem im eigenständigen Compose-Test für Python 3.8 wurde korrigiert und beide Parser wurden anschließend erneut ausgeführt.
 

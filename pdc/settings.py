@@ -2,9 +2,11 @@
 
 import hashlib
 import hmac
+import json
 import secrets
 from html import escape as e
 
+from . import auth
 from . import core as C
 from . import groups as G
 from . import vault as V
@@ -62,12 +64,13 @@ def select(k, label, choices, current, hint=""):
     return f'<label>{e(label)}<select name="{k}">{opts}</select><small>{e(hint)}</small></label>'
 
 
-def pick(k, label, chosen):
+def pick(k, label, chosen, *, required=False):
     return (
         '<label class="check"><input type="checkbox" value="1" name="'
         + k
         + '"'
         + (" checked" if chosen else "")
+        + (" required" if required else "")
         + "> "
         + e(label)
         + "</label>"
@@ -130,16 +133,16 @@ def welcome(csrf):
     )
 
 
-def setup(csrf, code):
+def setup(csrf, ticket, previous=None):
     cfg = C.layout()
     text = "<h1>Willkommen bei PDC</h1><p>Richte dein lokales Konto ein. Main startet im Modus Manuell.</p>"
     text += start(csrf, "setup") + "<section><h2>1 · Konto</h2>"
-    text += hidden("code", code)
+    text += hidden("ticket", ticket)
     text += inp(
         "user",
         "Benutzername",
         "Für die Anmeldung an dieser PDC-Installation.",
-        "admin",
+        previous.get("user", "") if previous else "admin",
         extra="required",
     )
     for name, title in (("new", "Passwort"), ("again", "Passwort wiederholen")):
@@ -160,17 +163,27 @@ def setup(csrf, code):
             text += pick(
                 "auto_" + lib,
                 lib + " · Exakte Kopien von Main automatisch in Quarantäne verschieben",
-                not (r.get("external") or G.catalog_path(r["path"])),
+                bool(previous.get("auto_" + lib))
+                if previous
+                else not (r.get("external") or G.catalog_path(r["path"])),
             )
             text += pick(
                 "lock_" + lib,
                 lib + " · Extern verwaltet, nur lesen",
-                bool(r.get("external") or G.catalog_path(r["path"])),
+                bool(previous.get("lock_" + lib))
+                if previous
+                else bool(r.get("external") or G.catalog_path(r["path"])),
             )
-    text += pick("confirm", "Ich habe die Pfade geprüft und eine unabhängige Sicherung.", False)
+    text += pick(
+        "confirm",
+        "Ich habe die Pfade geprüft und eine unabhängige Sicherung.",
+        bool(previous and previous.get("confirm")),
+        required=True,
+    )
     text += (
         "</section><section><h2>3 · Telegram</h2>"
         + telegram()
+        + "<p>Nach dem Speichern kannst du dich sofort anmelden. Der erste Fotovergleich läuft im Hintergrund.</p>"
         + "<button>Einrichtung abschließen</button></section></form>"
     )
     return text
@@ -385,6 +398,46 @@ def need(test, text):
         raise ValueError(text)
 
 
+def reservation(c):
+    value = C.setting(c, "setup_form")
+    if value:
+        expires, owner, proof = json.loads(value)
+        if 0 < expires - C.now() <= auth.LOGIN_TTL:
+            return owner, proof, expires
+    return None
+
+
+def reserve(c, csrf, code):
+    """Only store a short-lived proof. Never return the setup code to the browser."""
+    cfg = C.layout()
+    need(
+        not reservation(c)
+        and not C.setting(c, "setup")
+        and not (V.home() / "ui/settings.json").exists(),
+        "Einrichtung bereits geöffnet oder abgeschlossen.",
+    )
+    need(
+        hmac.compare_digest(cfg["bootstrap"], hashlib.sha256(code.encode()).hexdigest()),
+        "Einrichtungscode prüfen.",
+    )
+    return issue_ticket(c, csrf, C.now() + auth.LOGIN_TTL)
+
+
+def issue_ticket(c, csrf, expires):
+    ticket = secrets.token_urlsafe(32)
+    proof = C.fingerprint([C.layout()["bootstrap"], csrf, ticket])
+    C.set_setting(c, "setup_form", C.canonical([expires, C.fingerprint(csrf), proof]))
+    return ticket
+
+
+def valid_ticket(lease, csrf, ticket):
+    return bool(
+        lease
+        and ticket
+        and hmac.compare_digest(lease[1], C.fingerprint([C.layout()["bootstrap"], csrf, ticket]))
+    )
+
+
 def initial(c, f):
     cfg = C.layout()
     need(
@@ -392,15 +445,11 @@ def initial(c, f):
         "Bereits eingerichtet.",
     )
     need(
-        hmac.compare_digest(
-            cfg["bootstrap"], hashlib.sha256(f.get("code", "").encode()).hexdigest()
-        ),
-        "Einrichtungscode prüfen.",
+        valid_ticket(reservation(c), f.get("csrf", ""), f.get("ticket", "")),
+        "Die Freigabe für dieses Formular ist abgelaufen.",
     )
-    need(
-        f.get("confirm") and f.get("new") == f.get("again"),
-        "Sicherung bestätigen und Passwort wiederholen.",
-    )
+    need(f.get("confirm") == "1", "Bitte bestätige die Pfade und die Sicherung.")
+    need(f.get("new") == f.get("again"), "Die Passwörter stimmen nicht überein.")
     rec = V.login_record(f.get("user", ""), f.get("new", ""))
     telegram = V.telegram_record(f.get("token", ""), f.get("chat", ""))
     p = dict(C.DEFAULT, notify=list(TOPICS) if telegram["token"] else [])
@@ -408,6 +457,7 @@ def initial(c, f):
     V.protect("telegram", telegram)
     C.save_policy(c, p)
     V.save("ui", rec)
+    C.set_setting(c, "setup_form", "")
     C.set_setting(c, "setup", 1)
     C.event(c, "Einrichtung bestätigt · Main manuell")
     if V.gui():

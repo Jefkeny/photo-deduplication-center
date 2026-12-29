@@ -74,10 +74,56 @@ class FirstRun(unittest.TestCase):
                     "new": pw,
                     "again": pw,
                     "confirm": "1",
-                    "code": self.code.read_text().strip(),
+                    "csrf": "form",
+                    "ticket": settings.reserve(c, "form", self.code.read_text().strip()),
                 },
             )
         return pw
+
+    def test_empty_extracted_runtime_directories_only(self):
+        for name, path in B.storage().items():
+            path.chmod(0o755)
+            B.secure_empty_bind(name, path, os.getuid(), os.getgid())
+            self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+        B.initialize()
+        self.assertTrue(self.code.is_file())
+        directory = V.home() / "ui"
+        directory.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "nicht leer"):
+            B.secure_empty_bind("config/ui", directory, os.getuid(), os.getgid())
+        self.assertEqual(directory.stat().st_mode & 0o777, 0o755)
+        self.assertTrue(self.code.is_file())
+
+    def test_never_adopt_foreign_or_writable_or_linked_bind(self):
+        C.DATA.chmod(0o755)
+        with self.assertRaises(ValueError):
+            B.secure_empty_bind("data", C.DATA, os.getuid() + 1, os.getgid())
+        with self.assertRaises(ValueError):
+            B.secure_empty_bind("data", C.DATA, os.getuid(), os.getgid() + 1)
+        link = self.root / "linked"
+        link.symlink_to(C.DATA)
+        with self.assertRaises(OSError):
+            B.secure_empty_bind("data", link, os.getuid(), os.getgid())
+        self.assertEqual(C.DATA.stat().st_mode & 0o777, 0o755)
+        C.DATA.chmod(0o777)
+        with self.assertRaises(ValueError):
+            B.secure_empty_bind("data", C.DATA, os.getuid(), os.getgid())
+        self.assertEqual(C.DATA.stat().st_mode & 0o777, 0o777)
+
+    def test_gui_update_keeps_existing_account_and_keys(self):
+        with patch.object(B, "__version__", "2.0.0-rc.2"):
+            B.initialize()
+            self.account()
+        files = [V.home() / "ui/settings.json", self.code, *[V.key_file(role) for role in B.KEYS]]
+        previous = [p.read_bytes() for p in files]
+        cfg = C.layout()
+        B.initialize()
+        self.assertEqual(previous, [p.read_bytes() for p in files])
+        self.assertEqual(C.layout()["instance"], cfg["instance"])
+        self.assertEqual(C.layout()["revision"], cfg["revision"])
+        self.assertTrue(C.layout()["startup"]["PDC_IMAGE"].endswith(":" + B.__version__))
+        with C.db() as c:
+            self.assertEqual(C.setting(c, "setup"), "1")
 
     def test_blank_install_preserves_code_and_keys_then_restarts_after_login(self):
         with self.assertLogs("pdc", level="INFO") as log:

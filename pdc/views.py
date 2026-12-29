@@ -36,7 +36,7 @@ NAV = {
 CSS = Path(__file__).with_name("dashboard.css").read_text()
 
 
-def frame(page, body, csrf=None, zoom=1.8):
+def frame(page, body, csrf=None, zoom=1.8, *, refresh_setup=False):
     nav = ""
     if csrf:
         nav = (
@@ -54,7 +54,8 @@ def frame(page, body, csrf=None, zoom=1.8):
         )
     title = NAV.get(page, "Photo Deduplication Center")
     width = "" if csrf else "narrow"
-    return f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title} · PDC</title><style>{CSS}:root{{--zoom:{float(zoom)}}}</style></head>
+    refresh = '<meta http-equiv="refresh" content="2;url=/setup/status">' if refresh_setup else ""
+    return f"""<!doctype html><html lang="de"><head><meta charset="utf-8">{refresh}<meta name="viewport" content="width=device-width, initial-scale=1"><title>{title} · PDC</title><style>{CSS}:root{{--zoom:{float(zoom)}}}</style></head>
 <body><header><div><div><strong>PDC</strong><small>Photo Deduplication Center</small></div>{nav}</div></header>
 <main class="{width}">{body}<footer>PDC {__version__} · Lokale Analyse · Abnahmeversion</footer></main></body></html>"""
 
@@ -125,6 +126,45 @@ def notices(c):
     return alerts
 
 
+def first_scan(c):
+    if (
+        C.setting(c, "last_scan")
+        or C.setting(c, "paused") == "1"
+        or any(C.setting(c, k) for k in ("missing", "attention"))
+    ):
+        return None
+    if C.setting(c, "scan") == "1":
+        return "Der erste Fotovergleich ist vorgemerkt. Der Scanner prüft etwa alle zehn Sekunden, ob er starten kann."
+    if c.execute("SELECT 1 FROM runs WHERE status='running' LIMIT 1").fetchone():
+        n = C.setting(c, "progress", "0")
+        return "Der erste Fotovergleich läuft." + (
+            f" Bereits geprüfte Gruppen · {n}" if n != "0" else ""
+        )
+    return None
+
+
+FIRST_SCAN_SCRIPT = """
+const message = document.getElementById('first-scan');
+let remaining = 120;
+async function checkScan() {
+  if (document.hidden) { setTimeout(checkScan, 3000); return; }
+  try {
+    const response = await fetch('/scan/status', {cache:'no-store',redirect:'error'});
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (data.message === null) { location.replace('/'); return; }
+    message.textContent = data.message;
+    if (--remaining) { setTimeout(checkScan, 3000); return; }
+  } catch {
+    message.textContent = 'Der aktuelle Scanstatus ist nicht verfügbar.';
+  }
+  message.textContent += ' Bitte aktualisiere die Übersicht für den nächsten Stand.';
+  document.getElementById('scan-progress').hidden = true;
+}
+setTimeout(checkScan, 3000);
+"""
+
+
 def dashboard(c, csrf, q):
     cfg = C.layout()
     mode = (
@@ -151,14 +191,27 @@ def dashboard(c, csrf, q):
     )
     last = c.execute("SELECT * FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
     ok = C.setting(c, "verified") and not C.setting(c, "attention")
-    state = "Abgleich abgeschlossen" if ok else "Abgleich oder Freigabe offen"
+    first = first_scan(c)
+    state = (
+        "Erster Fotovergleich"
+        if first
+        else ("Abgleich abgeschlossen" if ok else "Abgleich oder Freigabe offen")
+    )
     a += '<section><div class="row split"><h2>' + state + '</h2><a href="/">Aktualisieren</a></div>'
-    if last:
+    if first:
+        a += '<p id="first-scan" role="status">' + e(first) + "</p>"
+        a += '<progress id="scan-progress" aria-label="Erster Fotovergleich"></progress>'
+        a += (
+            "<p>Du kannst PDC bereits verwenden. Diese Übersicht aktualisiert sich automatisch.</p>"
+        )
+        if cfg["roots"]["main"]["path"] == "./demo/main":
+            a += "<p>PDC liest nur die Demo. Deine Fotobibliothek bleibt unberührt.</p>"
+    elif last:
         text = last["summary"] or (C.setting(c, "progress", "0") + " Gruppen geprüft")
         a += "<p>" + date(last["started"]) + " · " + e(last["status"]) + "<br>" + e(text) + "</p>"
     else:
         a += "<p>Warte auf den ersten Scan.</p>"
-    if C.setting(c, "scan") == "1":
+    if not first and C.setting(c, "scan") == "1":
         a += "<p>Neuer Scan vorgemerkt.</p>"
     a += '<div class="row">' + form(csrf, "scan", "Jetzt prüfen")
     a += (

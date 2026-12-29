@@ -1,8 +1,6 @@
 """Local PDC WSGI application. Authenticated previews only, no client-provided filesystem paths."""
 
 import contextlib
-import hashlib
-import hmac
 import io
 import json
 import os
@@ -15,7 +13,7 @@ from urllib.parse import parse_qs
 
 from PIL import Image
 
-from . import auth, login
+from . import auth, login, setup_flow
 from . import core as C
 from . import plans as P
 from . import quality as Q
@@ -49,6 +47,7 @@ def fields():
         "username",
         "password",
         "code",
+        "ticket",
         "new",
         "again",
         "confirm",
@@ -279,6 +278,7 @@ def application(env, send):
     ):
         if isinstance(data, str):
             data = data.encode()
+        connect = "connect-src 'self'; " if path == "/" else ""
         headers = [
             ("Content-Type", mime),
             ("Content-Length", str(size if stream else len(data))),
@@ -289,7 +289,7 @@ def application(env, send):
             ("Cross-Origin-Resource-Policy", "same-origin"),
             (
                 "Content-Security-Policy",
-                f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+                f"default-src 'none'; {connect}script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
             ),
         ]
         send(status, headers + list(extra))
@@ -317,6 +317,8 @@ def application(env, send):
     try:
         if method not in ("GET", "HEAD", "POST"):
             return respond(b"", "405 Method Not Allowed")
+        if path == "/favicon.ico":
+            return respond(b"", "204 No Content")
         if path == "/health":
             return respond(b"OK", mime="text/plain")
         secure = env.get("wsgi.url_scheme") == "https"
@@ -326,32 +328,9 @@ def application(env, send):
             return error("Anfrage abgelehnt.", "403 Forbidden")
         q = {k: v[0] for k, v in parse_qs(env.get("QUERY_STRING", ""), max_num_fields=12).items()}
         f = auth.parse_form(env, fields(), 65536) if method == "POST" else {}
-        if not (V.home() / "ui/settings.json").exists():
-            token, headers = auth.STORE.challenge(env)
-            if method == "POST":
-                if (
-                    path != "/action"
-                    or f.get("op") not in ("setup", "unlock")
-                    or headers
-                    or not hmac.compare_digest(token.encode(), f.get("csrf", "").encode())
-                ):
-                    return error("Einrichtung erneut öffnen.", "403 Forbidden")
-                if f["op"] == "unlock":
-                    supplied = hashlib.sha256(f.get("code", "").encode()).hexdigest()
-                    S.need(
-                        hmac.compare_digest(supplied, C.layout()["bootstrap"]),
-                        "Einrichtungscode prüfen.",
-                    )
-                    return respond(UI.frame("", S.setup(token, f["code"])))
-                with C.operation_lock(False), C.db() as c:
-                    S.initial(c, f)
-                return redirect("/login")
-            warning = (
-                ""
-                if secure
-                else '<p class="warn">HTTP ist unverschlüsselt. Verwende für Zugangsdaten einen geschützten Zugang.</p>'
-            )
-            return respond(UI.frame("", warning + S.welcome(token)), extra=headers)
+        first_run = setup_flow.handle(env, path, f, nonce, respond, redirect)
+        if first_run is not None:
+            return first_run
         if path == "/login":
             state = q.get("state", "")
             headers = []
@@ -370,6 +349,11 @@ def application(env, send):
             return redirect("/login?state=expired" if auth.STORE.has_cookie(env) else "/login")
         if method == "POST" and not session.valid_csrf(f.get("csrf", "")):
             return error("Formular erneut öffnen.", "403 Forbidden")
+        if path == "/scan/status":
+            # Passive updates must not extend an idle session.
+            with C.db() as c:
+                c.execute("BEGIN")
+                return respond(json.dumps({"message": UI.first_scan(c)}), mime="application/json")
         if not auth.STORE.touch(env, session):
             return redirect("/login?state=expired")
         with C.db() as c:
@@ -381,6 +365,8 @@ def application(env, send):
                 return respond(b"", "404 Not Found")
             c.execute("BEGIN")
             page = UI.notices(c) + PAGES[path](c, session.csrf, q)
+            if path == "/" and 'id="first-scan"' in page:
+                page += f'<script nonce="{nonce}">{UI.FIRST_SCAN_SCRIPT}</script>'
             return respond(UI.frame(path, page, session.csrf, C.policy(c)["zoom"]))
     except BlockingIOError:
         return error(

@@ -113,10 +113,31 @@ def bindings(rows):
         active[name] = dev, root
 
 
+def secure_empty_bind(name, path, uid, gid):
+    """File Station may extract an empty directory as 0755. Only restrict our own bind."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        need(
+            (info.st_uid, info.st_gid) == (uid, gid)
+            and stat.S_IMODE(info.st_mode) in (0o750, 0o755)
+            and not os.listdir(fd),
+            name + " ist nicht leer oder hat abweichende Rechte. Besitzer und Modus 700 prüfen.",
+        )
+        os.fchmod(fd, 0o700)
+        need(
+            stat.S_IMODE(os.fstat(fd).st_mode) == 0o700, "Privaten Zugriff auf " + name + " prüfen."
+        )
+    finally:
+        os.close(fd)
+    C.LOG.info("Leeren PDC-Ordner geschützt · %s", name)
+
+
 def drop_privileges(uid, gid):
     """No recursion. Adopt only empty, newly created Docker bind roots."""
     need(os.getuid() == 0 and uid > 0 and gid > 0, "Dienstkonto und Setup prüfen.")
     new = []
+    extracted = []
     for name, path in storage().items():
         info = path.lstat()
         need(stat.S_ISDIR(info.st_mode), "Kein Verzeichnis für " + name)
@@ -128,9 +149,12 @@ def drop_privileges(uid, gid):
             new.append(path)
         else:
             need(
-                (info.st_uid, info.st_gid) == (uid, gid) and not info.st_mode & 0o077,
-                "Besitzer oder private Zugriffsrechte für " + name + " prüfen.",
+                (info.st_uid, info.st_gid) == (uid, gid)
+                and stat.S_IMODE(info.st_mode) in (0o700, 0o750, 0o755),
+                "Besitzer, Gruppe oder private Zugriffsrechte für " + name + " prüfen.",
             )
+            if info.st_mode & 0o077:
+                extracted.append((name, path))
     for path in new:
         os.chmod(path, 0o700)
         os.chown(path, uid, gid, follow_symlinks=False)
@@ -141,6 +165,8 @@ def drop_privileges(uid, gid):
         os.getuid() == uid and os.getgid() == gid and not os.getgroups(),
         "Wechsel zum Dienstkonto fehlgeschlagen.",
     )
+    for name, path in extracted:
+        secure_empty_bind(name, path, uid, gid)
 
 
 def startup():

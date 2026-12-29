@@ -9,15 +9,52 @@ let page=await b.newPage({viewport:{width:1366,height:840}}),fail=[]
 page.setDefaultTimeout(5000)
 page.on('response',r=>{if(r.status()>=400 && !r.url().includes('favicon'))fail.push([r.status(),r.url()])})
 page.on('pageerror',err=>fail.push(String(err)))
-await page.goto('http://127.0.0.1:'+port+'/')
+const url='http://127.0.0.1:'+port+'/'
+const second=await b.newPage({viewport:{width:390,height:844}})
+second.setDefaultTimeout(7500)
+await Promise.all([page.goto(url),second.goto(url)])
 await page.locator('[name=code]').fill(code)
 await page.getByRole('button',{name:'Einrichtung öffnen'}).click()
+await page.waitForSelector('[name=new]')
+assert.equal((await page.content()).includes(code),false)
+await second.locator('[name=code]').fill(code)
+await second.getByRole('button',{name:'Einrichtung öffnen'}).click()
+await second.getByText('Einrichtung bereits geöffnet').waitFor()
+assert.equal(await second.locator('[name=ticket]').count(),0)
 for(let k of ['new','again'])await page.locator('[name='+k+']').fill(password)
 await page.locator('[name=confirm]').check()
-await page.getByText('Einrichtung abschließen').click()
+const painted = new Promise((ok,bad)=>{
+  page.exposeFunction('checkProgress',ok).then(()=>page.evaluate(()=>{
+    document.querySelector('#steps form').addEventListener('submit',()=>{
+      requestAnimationFrame(()=>window.checkProgress({
+        bar:document.querySelector('#saving progress').getBoundingClientRect().width>0,
+        hidden:document.getElementById('steps').getBoundingClientRect().width===0,
+        disabled:document.querySelector('#steps button').disabled
+      }))
+    })
+    setTimeout(()=>{let btn=document.querySelector('#steps button');btn.click();btn.click()},10)
+  })).catch(bad)
+})
+const sent=page.waitForRequest(r=>r.method()==='POST')
+await sent
+const shown=await Promise.race([painted,page.waitForTimeout(1000).then(()=>false)])
+assert.deepEqual(shown,{bar:true,hidden:true,disabled:true})
+await second.goto(url)
+await second.waitForSelector('#saving progress:visible')
+assert.equal(await second.locator('[name=ticket]').count(),0)
+assert(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+await page.waitForSelector('#username')
+assert.match(await page.locator('body').innerText(),/Einrichtung abgeschlossen/)
+await second.waitForSelector('#username')
+await page.goBack()
+await page.waitForSelector('#username')
+assert.equal(await page.locator('[name=ticket]').count(),0)
 await page.locator('#username').fill('admin')
 await page.locator('#password').fill(password)
 await page.getByRole('button',{name:'Anmelden'}).click()
+await page.waitForSelector('#scan-progress')
+await page.waitForSelector('#scan-progress',{state:'detached',timeout:17000})
+await page.getByText('Abgleich abgeschlossen').waitFor()
 await page.locator('a[href="/pairs"]').first().click()
 await page.waitForFunction(()=>document.querySelectorAll('img').length===2 && [...document.images].every(i=>i.naturalWidth))
 let a=page.locator('figure.keep img'),w=(await a.boundingBox()).width
@@ -46,6 +83,6 @@ await page.waitForSelector('input[name=zoom][value="2.0"]')
 await page.getByRole('button',{name:'Abmelden'}).click()
 await page.waitForSelector('#username')
 assert.deepEqual(fail,[])
-console.log("PASS setup, login, hover, click, side by side, stacked, settings save and logout", [left.width,top.width])
+console.log("PASS single setup, simultaneous mobile browser, double-click, back, automatic login screen, scan progress, hover, click, side by side, stacked, settings save and logout", [left.width,top.width])
 }finally{await b.close()}
 })().catch(err=>{console.log(err);process.exitCode=1}).finally(()=>proc.kill())

@@ -18,7 +18,7 @@ Du entscheidest eigenverantwortlich über Installation, Konfiguration, Zugriffsr
 
 Bei Weitergabe des PDC-Quellcodes müssen Urhebervermerk, Lizenzbedingungen und Haftungsausschluss erhalten bleiben. Bei Weitergabe in Binärform gehören sie in die Dokumentation oder sonstige mitgelieferte Materialien. Das Dockerfile kopiert die [PDC-Lizenz](../LICENSE) ins Image. Die Namen der Rechteinhaber und Mitwirkenden dürfen nur mit deren vorheriger ausdrücklicher schriftlicher Erlaubnis zur Empfehlung oder Bewerbung abgeleiteter Produkte verwendet werden.
 
-### Lizenzübersicht für PDC 2.0.0-rc.2
+### Lizenzübersicht für PDC 2.0.0-rc.3
 
 | Bestandteil | Lizenzangaben und Hinweise |
 |---|---|

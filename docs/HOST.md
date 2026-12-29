@@ -18,7 +18,7 @@ Diese Ordner sind Beispiele für File Station. Die ersten vier Ordner legst du s
 | `/volume1/docker/pdc-test/secondary` | Optional. Isolierter Import. Für Verschiebungen lesen, anlegen, umbenennen und entfernen |
 | `/volume1/docker/pdc-test/quarantaene` | Eigener, leerer Ordner außerhalb aller Bibliotheken. Für Quarantäne und Rückgabe lesen und schreiben |
 | `/volume1/docker/pdc-test/main/pdc_reviewed` | Eigener Zielordner innerhalb von Main. Für die bestätigte Übernahme lesen und schreiben |
-| `/volume1/docker/pdc-2.0.0-rc.2` | Neuer Projektordner mit `docker-compose.yaml`, `scripts/host.py` und `scripts/host.env.example` |
+| `/volume1/docker/pdc-2.0.0-rc.3` | Neuer Projektordner mit `docker-compose.yaml`, `scripts/host.py` und `scripts/host.env.example` |
 
 Für Main allein können alle drei optionalen Pfade leer bleiben. Bei Secondary verlangt der Assistent beide Ziele. Willst du nur Main im Automatikmodus testen, musst du eine Quarantäne angeben. Der Host benötigt zusätzlich Schreibrechte des Dienstkontos in den betroffenen Main-Unterordnern. Docker kann fehlende DSM-Rechte nicht erteilen.
 
@@ -64,7 +64,7 @@ Zusätzliche Bibliotheks-IDs, Telegram-Zugangsdaten, Anmeldepasswort, `OUTBOX_DI
 Öffne eine SSH-Sitzung oder ein Terminal auf dem Docker-Host. Prüfe den Ordner. **Führe die Eigentümerbefehle nur in dem neuen, frisch entpackten Paket aus.** Der Pfad darf auch in den übergeordneten Verzeichnissen von keinem nicht vertrauenswürdigen Nutzer ausgetauscht werden. Das gilt besonders für eine spätere Root-Aufgabe.
 
 ```bash
-cd /volume1/docker/pdc-2.0.0-rc.2
+cd /volume1/docker/pdc-2.0.0-rc.3
 pwd
 ls -la
 python3 --version
@@ -111,7 +111,7 @@ Für den Test der Main-Quarantäne zuerst den vollständigen Abgleich abwarten. 
 **Variante A · DSM-Aufgabenplaner.** Erstelle in der Systemsteuerung unter Aufgabenplaner eine geplante Aufgabe mit benutzerdefiniertem Skript. Wähle root, zum Beispiel alle fünf Minuten. Prüfe und schütze den absoluten Programmpfad vor fremden Änderungen. Diese eine Zeile gehört ins Aufgabenfeld.
 
 ```bash
-/bin/python3 -I /volume1/docker/pdc-2.0.0-rc.2/scripts/host.py scheduled
+/bin/python3 -I /volume1/docker/pdc-2.0.0-rc.3/scripts/host.py scheduled
 ```
 
 Ohne Auftrag beendet sich das Skript direkt. Es überprüft Signatur und Gültigkeit. Ein Wechselauftrag gilt 30 Minuten. Bei Erfolg erstellt Docker nur den Writer neu. Erst mit bestätigtem Modus und vollständigem Neuabgleich sind Dateiaktionen wieder möglich. Unter Linux kann dieselbe Zeile über einen passenden Systemzeitplan laufen. Keine Aufgabe aus einem durch andere Nutzer austauschbaren Verzeichnis ausführen.
@@ -144,7 +144,7 @@ Der Host prüft die Pfade und lädt zunächst das Image. Danach stoppt er die Co
 | UID, Besitzer, Rechte oder ACL fehlerhaft | Prüfe die Zahlen und die Rechte durch alle Elternpfade. Die privaten Laufzeitordner verlangen 700. Keine pauschale Freigabe mit 777. |
 | `OUTBOX_DIR` fehlt oder `STAGING_ACK` verlangt | Es wird eine ältere Projektdatei eingelesen. Arbeite im frisch entpackten Ordner und starte über `scripts/host.py`. |
 | Docker kennt kein PID-Limit | `PID_LIMIT=0` einstellen. Bei bestehender Abnahmeinstallation kontrolliert neu konfigurieren. Die generierte YAML enthält dann kein PID-Limit. |
-| Fehler beim Image-Download | Prüfe `sudo docker pull ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.2` und die [Hinweise zu GitHub Packages](REGISTRY.md). |
+| Fehler beim Image-Download | Prüfe `sudo docker pull ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.3` und die [Hinweise zu GitHub Packages](REGISTRY.md). |
 | Keine Verschiebung | Prüfe Schutzfrist, Simulation, Sperren, Modus, Ordnerrechte, vollständigen Abgleich und offene Vergleiche. Bei zwei Kopien nur innerhalb derselben Bibliothek musst du zuerst das Original wählen. |
 | Technischer Stopp oder unvollständiges Journal | Folge [Sicherheitsstopp](SICHERHEIT.md). Keine geratenen Reparaturen an Datenbank oder Quarantäne. |
 

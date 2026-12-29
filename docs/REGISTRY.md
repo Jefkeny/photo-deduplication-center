@@ -1,6 +1,6 @@
-# GitHub Container Registry · PDC 2.0.0-rc.2
+# GitHub Container Registry · PDC 2.0.0-rc.3
 
-Alle Dienste laufen mit demselben Image `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.2`. Die [Projektdatei](../docker-compose.yaml) verwendet das feste Tag mit `pull_policy: missing`. Ein lokaler Build ist nicht erforderlich. Der Container Manager ruft beim ersten Start das passende Image ab. Die Fortschrittsanzeige kann mehrere Meldungen zur selben Schicht anzeigen.
+Alle Dienste laufen mit demselben Image `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.3`. Die [Projektdatei](../docker-compose.yaml) verwendet das feste Tag mit `pull_policy: missing`. Ein lokaler Build ist nicht erforderlich. Der Container Manager ruft beim ersten Start das passende Image ab. Die Fortschrittsanzeige kann mehrere Meldungen zur selben Schicht anzeigen.
 
 [Einrichtung ohne SSH](README.md) · [Container-Paket](https://github.com/users/Jefkeny/packages/container/package/photo-deduplication-center) · [Workflow](../.github/workflows/publish.yml) · [Ergebnisse](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml)
 
@@ -15,7 +15,9 @@ Der [Veröffentlichungslauf für 2.0.0-rc.2](https://github.com/Jefkeny/photo-de
 
 ## Bestehende Installationen
 
-Die vorige Fassung mit `scripts/host.py` verwendete einzelne Dateien als Einbindungen. Die neue Container-Manager-Vorlage bindet private Verzeichnisse ein. Diese Datenstrukturen sind nicht direkt austauschbar. Bei einem fehlgeschlagenen Erststart einen neuen leeren Projektordner für die Abnahme verwenden. Frühere Konfiguration, Quarantäne, Datenbanken und Schlüssel zunächst unabhängig sichern. Eine bestehende Installation mit Aufgabenplaner bleibt bei der [Host-Variante](HOST.md).
+Ein bestehendes Projekt aus der direkten Container-Manager-Vorlage 2.0.0-rc.2 kann nach der [Anleitung](README.md) mit denselben Daten weitergeführt werden.
+
+Die separate Variante mit `scripts/host.py` verwendete einzelne Dateien als Einbindungen. Die neue Container-Manager-Vorlage bindet private Verzeichnisse ein. Diese Datenstrukturen sind nicht direkt austauschbar. Bei einem fehlgeschlagenen Erststart einen neuen leeren Projektordner für die Abnahme verwenden. Frühere Konfiguration, Quarantäne, Datenbanken und Schlüssel zunächst unabhängig sichern. Eine bestehende Installation mit Aufgabenplaner bleibt bei der [Host-Variante](HOST.md).
 
 ## Veröffentlichung
 

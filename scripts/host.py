@@ -24,8 +24,9 @@ ENV = ROOT / ".env"
 PROJECT = ROOT / "docker-compose.yaml"
 LAYOUT = ROOT / "config/layout.json"
 REQUEST = ROOT / "config/switch/request.json"
-IMAGE = "ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.2"
-PREVIOUS = "ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1"
+IMAGE = "ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.3"
+PREVIOUS = "ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.2"
+EARLIER = "ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1"
 LEGACY_IMAGE = "pdc-local:2.0.0-rc.1"
 DATA_NAMES = ("data", "outbox", "config/ui", "config/telegram", "config/switch")
 
@@ -130,7 +131,7 @@ def parse(text):
     require(vals.get("HTTPS_REQUIRED", "false") in ("true", "false"), "HTTPS_REQUIRED prüfen.")
     # The image belongs to this release, never to the user's private configuration.
     require(
-        vals.pop("PDC_IMAGE", IMAGE) in (IMAGE, PREVIOUS, LEGACY_IMAGE),
+        vals.pop("PDC_IMAGE", IMAGE) in (IMAGE, PREVIOUS, EARLIER, LEGACY_IMAGE),
         "Abweichendes PDC_IMAGE. Die Version wird in docker-compose.yaml festgelegt.",
     )
     require(re.fullmatch("[1-9][0-9]?[g]", vals.get("SCAN_RAM", "4g")), "SCAN_RAM etwa 4g.")
@@ -467,8 +468,9 @@ def verified_compose(cfg, content):
     expected = compose_from_layout(cfg)
     if content == expected:
         return True
-    if cfg.get("startup", {}).get("PDC_IMAGE") == PREVIOUS:
-        return content == expected.replace(IMAGE.encode(), PREVIOUS.encode(), 1)
+    previous = cfg.get("startup", {}).get("PDC_IMAGE")
+    if previous in (PREVIOUS, EARLIER):
+        return content == expected.replace(IMAGE.encode(), previous.encode(), 1)
     if cfg.get("startup", {}).get("PDC_IMAGE") != LEGACY_IMAGE:
         return False
     legacy = expected.replace(

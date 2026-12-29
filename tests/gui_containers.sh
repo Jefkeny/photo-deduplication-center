@@ -61,7 +61,15 @@ sed -e "s|^PUID=.*|PUID=$(id -u)|" -e "s|^PGID=.*|PGID=$(id -g)|" \
     -e "s|^SECONDARY_1=.*|SECONDARY_1=$work/secondary|" \
     -e "s|^QUARANTINE=.*|QUARANTINE=$work/quarantine|" .env > "$other/.env"
 cd "$other"
+# Simulate a NAS archive extractor recreating all private binds for the service UID at 0755.
+runtime=(data outbox config/{meta,ui,switch,telegram} keys/{jobs,switch,telegram})
+mkdir -p "${runtime[@]}"
+chmod 755 "${runtime[@]}"
 start
+for dir in "${runtime[@]}"; do
+  test "$(stat -c '%a:%u:%g' "$dir")" = "700:$(id -u):$(id -g)"
+done
+echo "PASS extracted empty 0755 binds restricted to 0700 with original UID:GID"
 "${compose[@]}" exec -T writer python -c 'import os; assert os.statvfs("/libraries/main").f_flag & os.ST_RDONLY; assert all(not os.statvfs(p).f_flag & os.ST_RDONLY for p in ("/libraries/s1","/quarantine","/delivery"))'
 "${compose[@]}" exec -T scanner python -c 'import os; assert all(os.statvfs(p).f_flag & os.ST_RDONLY for p in ("/libraries/s1","/libraries/main")); assert not os.path.exists("/run/secrets/switch")'
 echo "PASS secondary, target, quarantine and read-only mounts"

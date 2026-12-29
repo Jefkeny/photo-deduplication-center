@@ -1,5 +1,5 @@
 # PDC · Docker Compose V2. Nur .env anpassen. Kein Build und kein Host-Skript.
-x-image: &image ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.2
+x-image: &image ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.3
 x-web: &web
   WEB_BIND_IP: "${WEB_BIND_IP:-127.0.0.1}"
   WEB_PORT: "${WEB_PORT:-8096}"

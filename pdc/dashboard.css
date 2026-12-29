@@ -12,3 +12,7 @@ figure{margin:0;min-width:0;border:3px solid var(--line);border-radius:12px;back
 @media (max-width:850px){.stats{grid-template-columns:repeat(2,1fr)}.tile{padding:15px}}
 @media (max-width:680px){main,header>div{padding-inline:13px}header>div{gap:9px}nav a,nav button{font-size:.84rem;padding:7px}.compare,.cols{grid-template-columns:minmax(0,1fr)}section{padding:14px}dl{display:block}dt{border:none;padding-bottom:0}dd{padding-top:.18rem}.stats{gap:8px}.pairlist .picture{height:185px}.compare.large .picture{aspect-ratio:4/3}figcaption{font-size:.93rem}.row{gap:8px}.tile{font-size:.9rem}}
 @media (prefers-reduced-motion:reduce){.picture img{transition:none}}
+[hidden]{display:none!important}
+#saving{outline:none;margin-top:clamp(24px,10vh,100px)}
+#saving progress,#scan-progress{width:100%;height:18px;margin:6px 0 20px;accent-color:var(--green)}
+#saving p:last-of-type{color:var(--muted)}

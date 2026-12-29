@@ -135,13 +135,15 @@ class SessionStore:
         self.active = OrderedDict()
         self.failures = OrderedDict()
 
-    def challenge(self, env):
+    def challenge(self, env, *, renew=False, create=True):
         with self.lock:
             now = time.monotonic()
             key = _read_cookie(env, login=True)
             record = self.pending.get(key)
-            if record and record[0] == _scope(env) and record[1] > now:
+            if not renew and record and record[0] == _scope(env) and record[1] > now:
                 return record[2], []
+            if not create:
+                return "", []
             key = secrets.token_urlsafe(32)
             csrf = secrets.token_urlsafe(32)
             self.pending[key] = (_scope(env), now + LOGIN_TTL, csrf)

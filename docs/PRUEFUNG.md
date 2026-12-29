@@ -1,4 +1,8 @@
-# Prüfprotokoll · PDC 2.0.0-rc.2
+# Prüfprotokoll · PDC 2.0.0-rc.3
+
+Die [neuen Abnahmeschritte](ABNAHME.md) trennen das Anlegen des Kontos vom ersten Fotovergleich. Der [Browser-Test](../tests/browser.cjs) prüft zwei gleichzeitig geöffnete Fenster, den Doppelklick, die Zurück-Taste und die Aktualisierung nach dem ersten Scan mit synthetischen Testbildern. Der [Webtest](../tests/test_web.py) hält den Speichervorgang direkt vor der Datenbankbestätigung an und prüft gleichzeitige Anfragen. Die [Docker-Prüfung](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml) wird beim Veröffentlichen separat ausgeführt. Die Freigabe auf einem physischen Synology-NAS bleibt offen.
+
+## Frühere Prüfung · PDC 2.0.0-rc.2
 
 **Stand 29.12.2026. Abnahme auf einem physischen Synology-NAS offen.** [GitHub Actions · Lauf 52625569614](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52625569614) hat [den Stand fb8c87e](https://github.com/Jefkeny/photo-deduplication-center/commit/fb8c87e3fc151b6a804b9a55e761bfc81750cd34fb1f001af5105a715390e9c5) erfolgreich gebaut, gestartet und veröffentlicht.
 

@@ -1,6 +1,14 @@
-# PDC 2.0.0-rc.2 im Container Manager einrichten
+# PDC 2.0.0-rc.3 im Container Manager einrichten
 
 Die Ersteinrichtung läuft über File Station, Container Manager und Browser. Auf dem NAS brauchst du Docker Compose V2 mit Unterstützung für `service_completed_successfully`. Das Image kommt aus GitHub Packages. Für die Abnahme zuerst einen neuen Projektordner und entbehrliche Testkopien verwenden. Vorhandene Installationen, Schlüssel, Datenbanken, Quarantäne und Originalfotos getrennt sichern.
+
+## Bestehendes Projekt aus der Container-Manager-Vorlage 2.0.0-rc.2
+
+1. Warte laufende Aufträge ab, stoppe das Projekt und sichere den Projektordner vollständig. Bewahre die vorhandene `.env`, die Einstellungen, den Index und die Schlüssel zusammen auf.
+2. Ersetze in der aktiven `docker-compose.yaml` unter `x-image` nur `2.0.0-rc.2` durch `2.0.0-rc.3`. Prüfe, dass die Änderung auch im Container Manager im Reiter **YAML-Konfigurationen** steht.
+3. Übernimm die Änderung mit neu erstellten Containern im selben Projekt und unveränderten Einbindungen. Melde dich mit deinem vorhandenen Konto an. Eine erneute Ersteinrichtung ist bei einem abgeschlossenen Konto unerwartet. In diesem Fall anhalten und zuerst Projektpfad und Einbindungen prüfen.
+
+Entpacke kein Testpaket über bestehende Daten. Das folgende Vorgehen ist für einen neuen Installationstest gedacht.
 
 ## 1. Projekt vorbereiten
 
@@ -9,14 +17,25 @@ Die Ersteinrichtung läuft über File Station, Container Manager und Browser. Au
 3. Verwende die mitgelieferte `.env`. Beim Quellcode-ZIP einmalig `.env.example` als `.env` speichern. Das geht vor dem Hochladen mit einem Texteditor. Keine Endung .txt anhängen. Keine Anmeldedaten eintragen.
 4. Prüfe `WEB_BIND_IP`, `WEB_PORT`, `PUID` und `PGID`. Das für die Einrichtung verwendete DSM-Konto braucht Zugriff auf den Projektordner und Leserechte an den Testfotos. Der Code wird für das Dienstkonto mit privaten Rechten geschrieben.
 
+5. Prüfe vor dem Start diese neun leeren Ordner im Projekt. Das Synology-Testpaket enthält sie. Der GitHub-Quellcode enthält keine leeren Ordner. Wenn der Container Manager diese beim Start nicht selbst anlegt, erstelle die fehlenden Verzeichnisse in der File Station als Dienstbenutzer.
+
+   | Bereich | Verzeichnisse |
+   |---|---|
+   | Index und Ausgang | `data`, `outbox` |
+   | Einrichtung | `config/meta`, `config/ui`, `config/switch`, `config/telegram` |
+   | Schlüssel | `keys/jobs`, `keys/switch`, `keys/telegram` |
+
+   Beim Erststart beschränkt PDC die Rechte **leerer** privater Ordner des passenden Dienstkontos von 755 oder 750 auf 700. Fremde, nicht leere oder für andere beschreibbare Ordner mit ungeeigneten Rechten stoppen die Einrichtung. Die Prüfung betrifft nur die neun privaten Verzeichnisse. PDC ändert dabei keine Medienrechte.
+
 ## 2. Direkt starten
 
 1. Öffne **Container Manager → Projekt → Erstellen**. Wähle den Ordner aus Schritt 1 und einen freien Projektnamen, etwa `pdc_v2`. Übernimm die vorhandene `docker-compose.yaml`. Lege das Projekt nur einmal an.
 2. Starte das Projekt. Das Image wird bei Bedarf geladen. `setup` prüft die Einbindungen und bereitet die privaten Verzeichnisse, Schlüssel und Datenbank vor. Der Dienst endet nach Erfolg mit **Exit-Code 0**. Danach laufen `web`, `scanner`, `writer` und `notify`. Ein beendeter Einrichtungsdienst ist normal.
 3. Öffne im Projektordner über File Station **config → ui → Einrichtungscode.txt**. Kopiere den einmaligen Code. Er erscheint in keinem Containerprotokoll. Behandle ihn bis zur Einrichtung wie ein Passwort.
 4. Öffne die lokale Adresse der NAS mit dem konfigurierten Port, etwa `http://192.168.1.50:8096`. Verwende für HTTP nur ein vertrauenswürdiges Testnetz und ein separates Testpasswort. Über HTTP werden Zugangsdaten unverschlüsselt übertragen. Verwende für echten Betrieb HTTPS. Keine Internetfreigabe einrichten.
-5. Gib den Code ein, richte Benutzer und Passwort mit mindestens 16 Zeichen ein und prüfe die Testpfade. Telegram ist optional. Nach Abschluss wird der Code ungültig. Melde dich mit dem neuen Konto an.
-6. Main startet schreibgeschützt. Öffne nach dem ersten Scan den Bereich **Vergleiche**. Sind Testkopien enthalten, sollte ein exaktes Paar angezeigt werden. Die Schutzfrist von 60 Minuten betrifft Dateiaktionen. Für die Anzeige von Duplikaten musst du sie nicht verkürzen.
+5. Gib den Code ein, richte Benutzer und Passwort mit mindestens 16 Zeichen ein und prüfe die Testpfade. Telegram ist optional. Wähle **Einrichtung abschließen** einmal. Der Ladebalken zeigt den Speichervorgang. Die Anmeldung öffnet sich automatisch. Verwende jetzt den Benutzernamen und das Passwort. Der Einrichtungscode ist verbraucht.
+6. Der erste Fotovergleich beginnt im Hintergrund. Ein freier Scanner prüft etwa alle zehn Sekunden, ob er starten kann. Die Analysezeit kommt hinzu. Die Übersicht zeigt bei aktiviertem JavaScript den ersten Stand automatisch an und prüft ihn bis zu sechs Minuten lang. Danach oder ohne JavaScript verwende **Aktualisieren**. Die Analyse läuft unabhängig vom Browser.
+7. Main startet schreibgeschützt. Öffne nach dem ersten Scan den Bereich **Vergleiche**. Sind Testkopien enthalten, sollte ein exaktes Paar angezeigt werden. Die Schutzfrist von 60 Minuten betrifft Dateiaktionen. Für die Anzeige von Duplikaten musst du sie nicht verkürzen.
 
 ## 3. Startwerte
 
@@ -64,7 +83,11 @@ Für den Installationstest ist kein Wechsel notwendig. Eine Freigabe erfordert e
 
 | Beobachtung | Maßnahme |
 |---|---|
-| `bind source path does not exist` für `config/telegram` | Aktive YAML prüfen. Sie muss den Dienst `setup` und das Image mit Tag `2.0.0-rc.2` enthalten. Keine alte Vorlage aus DSM übernehmen. |
+| `bind source path does not exist` oder `Bind mount failed` | Kontrolliere im richtigen Projektordner die neun privaten Ordner, `demo/main` und `demo/leer`. Bei einem fehlenden, bereits benutzten Ordner zuerst die Sicherung und den Pfad prüfen. |
+| Einrichtung bereits geöffnet | Schließe die Einrichtung im ersten Fenster ab. Wurde es versehentlich geschlossen, kannst du das ungespeicherte Formular im selben Browser freigeben. Sonst verfällt die Reservierung zehn Minuten nach dem Öffnen. Das ist keine Wartezeit für den Scan. |
+| Einrichtung wird gespeichert | Warte auf die Anmeldung. Bei Verbindungsabbruch öffne dieselbe PDC-Adresse erneut. PDC prüft den Stand. Ein aktives Formular kann nicht doppelt abgeschlossen werden. |
+| Einrichtung unvollständig | Konto und Index passen nicht zusammen. Keine neuen Dateien erzeugen oder Schlüssel ersetzen. Projekt anhalten und den gesicherten Stand prüfen. |
+| Kein Protokoll im DSM-Fenster | Die Ausgabe des Dienstes `setup` im Container Manager prüfen. Optional lässt sie sich bei vorhandenem SSH-Zugang mit `sudo docker logs --tail 60 CONTAINERNAME` abrufen. Den Namen des beendeten Setup-Containers aus dem Projekt verwenden. |
 | Fehlender Medienpfad | Schreibweise und Ordner mit File Station prüfen. `demo/main` und `demo/leer` mit entpacken. Medienordner werden absichtlich nicht automatisch angelegt. |
 | `setup` endet mit 0 | Normal. Die vier laufenden Dienste und den Browserzugriff prüfen. |
 | `setup` endet mit Fehler | Im Protokoll von `setup` die erste Fehlermeldung lesen. Eigentümer, Zugriff und Pfade prüfen. Keine vorhandenen Schlüssel, Fotos oder Datenbanken entfernen. |

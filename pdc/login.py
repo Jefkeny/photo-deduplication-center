@@ -5,6 +5,7 @@ from html import escape
 from . import __version__
 
 MESSAGES = {
+    "ready": "Einrichtung abgeschlossen. Melde dich jetzt mit deinem Benutzernamen und Passwort an. Auf den ersten Fotovergleich musst du nicht warten.",
     "changed": "Dein Zugang wurde geändert. Bitte mit den neuen Daten anmelden.",
     "wrong": "Benutzername oder Passwort ist falsch. Bitte erneut versuchen.",
     "stale": "Die Anmeldung ist abgelaufen. Bitte Cookies zulassen und erneut anmelden.",
@@ -129,7 +130,7 @@ button.addEventListener('click',()=>{
 def page(csrf, nonce, secure, message=""):
     notice = ""
     if message in MESSAGES:
-        kind = "notice" if message in ("logout", "expired") else "notice error"
+        kind = "notice" if message in ("logout", "expired", "ready") else "notice error"
         notice = f'<p class="{kind}" role="alert">{escape(MESSAGES[message])}</p>'
     transport = (
         "HTTPS · Verschlüsselte Verbindung" if secure else "HTTP · Verbindung unverschlüsselt"

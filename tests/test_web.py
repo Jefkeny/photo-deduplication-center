@@ -1,5 +1,8 @@
+import json
 import re
 import secrets
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 from io import BytesIO
 from unittest.mock import patch
@@ -57,11 +60,18 @@ class Web(Fixture):
     def post(self, op, **kw):
         return self.request("/action", dict(op=op, csrf=self.csrf, **kw))
 
-    def account(self):
+    def unlock(self):
         self.assertIn("Willkommen", self.request("/"))
+        page = self.post("unlock", code=self.code)
+        self.assertIn("Bibliotheken prüfen", page)
+        self.assertNotIn(self.code, page)
+        return re.search(r'name="ticket" value="([^"]+)"', page)[1]
+
+    def account(self):
+        ticket = self.unlock()
         self.post(
             "setup",
-            code=self.code,
+            ticket=ticket,
             user="admin",
             new=self.secret,
             again=self.secret,
@@ -74,11 +84,153 @@ class Web(Fixture):
         self.assertEqual(self.status, 303)
         self.assertIn("read only, nicht verändern", self.request("/"))
 
+    def other_window(self):
+        other = Web()
+        other.cookies = self.cookies.copy()
+        other.csrf = self.csrf
+        return other
+
+    def finish(self, ticket, **kwargs):
+        params = {
+            "ticket": ticket,
+            "user": "admin",
+            "new": self.secret,
+            "again": self.secret,
+            "confirm": "1",
+        }
+        return self.post("setup", **(params | kwargs))
+
+    def test_concurrent_finish_and_status_until_commit(self):
+        ticket = self.unlock()
+        second = self.other_window()
+        second.secret = self.secret
+        entered = threading.Event()
+        release = threading.Event()
+        original = V.save
+
+        def slow_save(*args):
+            original(*args)
+            entered.set()
+            if not release.wait(10):
+                raise AssertionError("test gate timeout")
+
+        observer = self.other_window()
+        with patch.object(V, "save", side_effect=slow_save) as save, ThreadPoolExecutor(2) as pool:
+            with C.operation_lock(False):
+                first = pool.submit(self.finish, ticket)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    replay = pool.submit(second.finish, ticket, user="second")
+                    for url in ("/", "/login", "/setup/status"):
+                        page = observer.request(url)
+                        self.assertIn("Einrichtung wird gespeichert", page)
+                        self.assertIn("<progress", page)
+                        self.assertNotIn("Aktion angehalten", page)
+                        self.assertNotIn('name="ticket"', page)
+                        self.assertNotIn('id="username"', page)
+                finally:
+                    release.set()
+                first.result(timeout=5)
+                replay.result(timeout=5)
+            self.assertEqual(save.call_count, 1)
+        for browser in (self, second):
+            self.assertEqual(browser.headers["Location"], "/login?state=ready")
+        self.assertEqual(V.account()["user"], "admin")
+        self.assertIn("Einrichtung abgeschlossen", observer.request("/login?state=ready"))
+        for op in ("setup", "unlock", "cancel_setup"):
+            observer.post(op, ticket=ticket, code=self.code)
+            self.assertEqual(observer.headers["Location"], "/login?state=ready")
+        with C.db() as c:
+            self.assertEqual(C.setting(c, "setup"), "1")
+            self.assertFalse(C.setting(c, "setup_form"))
+            self.assertEqual(
+                c.execute(
+                    "SELECT COUNT(*) FROM events WHERE message LIKE 'Einrichtung bestätigt%'"
+                ).fetchone()[0],
+                1,
+            )
+
+    def test_one_form_across_tabs_browsers_and_stale_tickets(self):
+        self.request("/")
+        other = self.other_window()
+        other.cookies = {}
+        other.request("/")
+        ticket = self.unlock()
+        for text in (
+            self.request("/"),
+            self.post("unlock", code=self.code),
+            other.post("unlock", code=self.code),
+            other.post("cancel_setup"),
+            other.post("setup", ticket=ticket),
+            self.finish("invalid"),
+        ):
+            self.assertIn("Einrichtung bereits geöffnet", text)
+            self.assertNotIn(ticket, text)
+            self.assertNotIn('name="new"', text)
+        self.post("cancel_setup")
+        self.assertEqual(self.headers["Location"], "/")
+        new = self.unlock()
+        self.assertNotEqual(ticket, new)
+        self.assertIn("bereits geöffnet", self.finish(ticket))
+        self.assertFalse((V.home() / "ui/settings.json").exists())
+        with patch.object(C, "now", return_value=C.now() + auth.LOGIN_TTL + 1):
+            self.assertIn("Kein aktives Formular", self.finish(new))
+            self.unlock()
+
+    def test_status_polls_do_not_evict_first_browser(self):
+        ticket = self.unlock()
+        observer = self.other_window()
+        observer.cookies = {}
+        count = len(auth.STORE.pending)
+        for _ in range(3):
+            self.assertNotIn("cancel_setup", observer.request("/setup/status"))
+        self.assertEqual(len(auth.STORE.pending), count)
+        self.finish(ticket)
+        self.assertEqual(self.status, 303)
+
+    def test_invalid_input_retry_only_own_form_without_secrets(self):
+        ticket = self.unlock()
+        body = self.finish(ticket, again="not-equal")
+        self.assertIn("Passwörter stimmen nicht", body)
+        self.assertNotIn(self.secret, body)
+        self.assertNotIn(self.code, body)
+        self.assertNotIn(ticket, body)
+        retry = re.search(r'name="ticket" value="([^"]+)"', body)[1]
+        self.assertIn("bereits geöffnet", self.finish(ticket))
+        self.finish(retry)
+        self.assertEqual(self.headers["Location"], "/login?state=ready")
+
+    def test_first_scan_private_and_idle_timeout(self):
+        self.account()
+        session = next(iter(auth.STORE.active.values()))
+        last = session.last
+        self.assertIn("vorgemerkt", json.loads(self.request("/scan/status"))["message"])
+        self.assertEqual(last, session.last)
+        with C.db() as c:
+            C.set_setting(c, "scan", 0)
+            C.set_setting(c, "progress", 12)
+            c.execute("INSERT INTO runs VALUES('abc',?,NULL,'running','')", (C.now(),))
+        self.assertIn("12", json.loads(self.request("/scan/status"))["message"])
+        with C.db() as c:
+            C.set_setting(c, "paused", 1)
+        self.assertIsNone(json.loads(self.request("/scan/status"))["message"])
+        self.post("logout")
+        self.request("/scan/status")
+        self.assertEqual(self.status, 303)
+
+    def test_interrupted_setup_never_reopens_account(self):
+        ticket = self.unlock()
+        with patch.object(C, "event", side_effect=OSError()), self.assertLogs("pdc", level="ERROR"):
+            self.assertIn("Status prüfen", self.finish(ticket))
+            for url in ("/setup/status", "/login"):
+                self.assertIn("Einrichtung unvollständig", self.request(url))
+                self.assertEqual(self.status, 503)
+            self.assertIn("Einrichtung unvollständig", self.post("unlock", code=self.code))
+        self.assertEqual(V.account()["user"], "admin")
+
     def test_setup_login_csrf(self):
         self.request("/")
-        self.post(
-            "setup", code="invalid", user="admin", new=self.secret, again=self.secret, confirm="1"
-        )
+        self.post("unlock", code="invalid")
         self.assertEqual(self.status, 400)
         self.assertFalse((V.home() / "ui/settings.json").exists())
         self.account()
@@ -169,10 +321,10 @@ class Web(Fixture):
     def test_telegram_ciphertext_and_outbox(self):
         token = "123456:" + secrets.token_urlsafe(29)
         chat = "12345679"
-        self.request("/")
+        ticket = self.unlock()
         self.post(
             "setup",
-            code=self.code,
+            ticket=ticket,
             user="admin",
             new=self.secret,
             again=self.secret,

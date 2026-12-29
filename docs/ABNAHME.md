@@ -1,4 +1,4 @@
-# Persönliche Abnahme · PDC 2.0.0-rc.2
+# Persönliche Abnahme · PDC 2.0.0-rc.3
 
 **Nur mit einem neuen Testbestand.** Die folgenden Schritte sind ein Prüfplan auf dem Zielgerät. Noch kein Schritt gilt dort als bestanden. Notiere Datum, DSM- und Container-Manager-Version, CPU-Architektur, verfügbaren Speicher, Status und Nachweis. Vergleiche bei Dateiaktionen die SHA-256-Werte aller Bestandteile vorher und nachher. Bei Abweichungen sofort pausieren.
 
@@ -15,6 +15,8 @@
 |---|---|---|---|
 | A01 | Die Vorlage mit einem eigenen Testport installieren | GHCR-Download ohne lokalen Build, ein Docker-Projekt, einmalig `setup` mit Exit-Code 0, vier laufende Dienste, keine fehlende Outbox-Variable. Web und Scanner sehen Main und Secondary nur lesend. Writer sieht Main nur lesend. Bei Import sind Ziel und Quarantäne separat schreibbar. Secondary ist bei SECONDARY_RO=true schreibgeschützt. | UNVERIFIED |
 | A02 | Browser privat öffnen, Code aus `config/ui/Einrichtungscode.txt` eingeben und Konto anlegen | Kein privater Bibliothekspfad vor dem richtigen Code. Danach eigene PDC-Anmeldung. Keine Bildvorschau ohne Sitzung. | UNVERIFIED |
+| A02a | Code in zwei Fenstern eingeben und Abschluss doppelt anklicken | Nur ein aktives Formular und ein Konto. Zweites Fenster zeigt den Stand und wechselt zur Anmeldung. Nach Abschluss führen Zurück, Neuladen und alter Code zu keiner erneuten Einrichtung. | UNVERIFIED |
+| A02b | Sofort anmelden und ersten Vergleich im Demoordner abwarten | Speichern und Fotovergleich sind erkennbar getrennt. Übersicht zeigt bei laufender Prüfung den Ladebalken. Mit den zwei Demo-JPEGs entsteht genau ein exaktes Paar. Beide Dateien bleiben unverändert. | UNVERIFIED |
 | A03 | Manuell scannen und wiederholen | Main-Paare und quellübergreifende Vergleiche sichtbar. Kein Main-Foto verändert. Unveränderte Medien nutzen den Cache. | UNVERIFIED |
 | A04 | Vergleich groß öffnen, Zoom verändern und Smartphone prüfen | Grün und Rot mit Beschriftung. Am Desktop nebeneinander, auf schmalem Display untereinander. | UNVERIFIED |
 | A05 | Simulation aktivieren und exakte Secondary-Automatik einschalten | Vor Freigabe bleibt A am Ort. Nach Bestätigung verschwindet nur die passende Secondary-Kopie in die Quarantäne. Beide Main-Kopien bleiben. | UNVERIFIED |

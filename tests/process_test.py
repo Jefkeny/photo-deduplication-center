@@ -27,8 +27,9 @@ def process_test():
                     "user": "test",
                     "new": code,
                     "again": code,
-                    "code": code,
-                    "confirm": True,
+                    "csrf": "form",
+                    "ticket": settings.reserve(c, "form", code),
+                    "confirm": "1",
                     "auto_s1": True,
                 },
             )

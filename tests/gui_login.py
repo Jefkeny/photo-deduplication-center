@@ -27,10 +27,17 @@ assert "File Station" in first
 code = file.read_text().strip()
 assert len(code) == 32 and code not in first
 second = form("/action", first, op="unlock", code=code)
-assert "Bibliotheken prüfen" in second
+assert "Bibliotheken prüfen" in second and code not in second and "<progress" in second
+assert "Einrichtung bereits geöffnet" in form("/")
+assert "Einrichtung bereits geöffnet" in form("/action", second, op="unlock", code=code)
+ticket = re.search(r'name="ticket" value="([^"]+)"', second)[1]
 pw = secrets.token_urlsafe(24)
-third = form("/action", second, op="setup", code=code, user="admin", new=pw, again=pw, confirm="1")
-assert "Anmelden" in third and code not in file.read_text()
+third = form(
+    "/action", second, op="setup", ticket=ticket, user="admin", new=pw, again=pw, confirm="1"
+)
+assert "Anmelden" in third and "Einrichtung abgeschlossen" in third and code not in file.read_text()
+assert "Anmelden" in form("/action", second, op="unlock", code=code)
+assert "Anmelden" in form("/setup/status")
 fourth = form("/login", third, username="admin", password=pw)
 assert "read only, nicht verändern" in fourth
-print("PASS welcome, unlock, create account, consume code, login, Main read-only")
+print("PASS single-use setup, duplicate form blocked, status, login, Main read-only")

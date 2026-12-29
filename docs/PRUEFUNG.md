@@ -1,6 +1,30 @@
 # Prüfprotokoll · PDC 2.0.0-rc.3
 
-Die [neuen Abnahmeschritte](ABNAHME.md) trennen das Anlegen des Kontos vom ersten Fotovergleich. Der [Browser-Test](../tests/browser.cjs) prüft zwei gleichzeitig geöffnete Fenster, den Doppelklick, die Zurück-Taste und die Aktualisierung nach dem ersten Scan mit synthetischen Testbildern. Der [Webtest](../tests/test_web.py) hält den Speichervorgang direkt vor der Datenbankbestätigung an und prüft gleichzeitige Anfragen. Die [Docker-Prüfung](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml) wird beim Veröffentlichen separat ausgeführt. Die Freigabe auf einem physischen Synology-NAS bleibt offen.
+## Ersteinrichtung und erster Vergleich
+
+Der [getestete Stand 7ee7684](https://github.com/Jefkeny/photo-deduplication-center/commit/7ee76849fa6ec4ffa0b5282f53a2eebc232b4010d5bf5f92b40b318d3af91636) trennt die Kontoanlage vom ersten Fotovergleich. Der Abschluss schreibt das Konto nur einmal. Die [Abnahme auf Synology DSM](ABNAHME.md) bleibt offen.
+
+| Prüfung | Ergebnis | Nachweis |
+|---|---|---|
+| Docker und Kontoeinrichtung | PASS auf Linux | [AMD64](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52634049088/job/162879296228) und [ARM64](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52634049088/job/162879295668) mit je 54 Python-Tests. Der erste HTTP-Test sperrte ein zweites Formular. Alle vier laufenden Dienste waren betriebsbereit. Die Kontrollsummen von Konto, Schlüsseln und Konfiguration blieben nach Neuerstellung erhalten. |
+| Leere Verzeichnisse nach dem Entpacken | PASS auf Linux | [Containertest](../tests/gui_containers.sh) mit neun leeren Bind-Mounts im Modus 755. Danach war jeder Ordner im Modus 700 bei gleicher UID und GID. Die [Einzeltests](../tests/test_bootstrap.py) prüfen auch Fremdbesitz und ungeeignete Pfade. |
+| Gleichzeitige Aufrufe | PASS lokal | [Webtest](../tests/test_web.py) mit verzögerter Datenbankbestätigung, erneutem Absenden und gleichzeitigem Statusabruf. Ein Konto und genau ein Einrichtungsereignis. Eine unvollständige Einrichtung wird gesperrt. |
+| Browser | PASS lokal in Chromium | [Browser-Test](../tests/browser.cjs) mit zwei getrennten Browserkontexten, 1366 und 390 Pixel Breite, Doppelklick, Fortschrittsanzeige, Zurück-Taste, automatischer Weiterleitung zur Anmeldung und Aktualisierung nach tatsächlichem Scan. Keine Prüfung auf physischem Smartphone. |
+| Bestehende Testinstallation | PASS lokal | Konto, Schlüssel, Index und exaktes Paar mit dem [Quellstand rc.2](https://github.com/Jefkeny/photo-deduplication-center/commit/e789f7c988bb0d72d631cab6f125118177c6ba8c1e0760bd9c5d09b7b1518f6d) erzeugt. Nur den Image-Tag in der Compose-Vorlage geändert und mit rc.3 initialisiert. Dieselben Anmeldedaten, dasselbe Paar und unveränderte Demo-Dateien. Die aufgelösten Einbindungen blieben gleich. |
+| Image-Publikation | PASS | [Gemeinsames Manifest und anonymer Abruf](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52634049088/job/162880109199) für `2.0.0-rc.3` mit Digest `sha256:7292b5c57c0cf267dadcfb98d73fc44146e1774cdf1e30d62ddd804e0f770293`. |
+| Physische NAS | UNVERIFIED | Die Laufzeit auf dem jeweiligen Gerät, DSM-Zugriffslisten, Dateiverwaltung und Synology Photos müssen separat abgenommen werden. |
+
+### Drei lokale Zeitmessungen mit zwei identischen Demo-JPEGs
+
+Eine frische Testinstallation pro Lauf, lokaler HTTP-Server, separater Scanner-Prozess mit unveränderter Warteschleife. Das Formular wurde ungefähr 0, 4 bzw. 8 Sekunden nach dem ersten Lebenszeichen des Scanners abgesendet. Beide Zeiten zählen ab dem Absenden. Die zweite Messung endet beim Abruf des Paars nach bestätigtem Scan. Der Browser kann die Anzeige aufgrund des Aktualisierungsintervalls später ändern.
+
+| Lauf | Anmeldeseite | Paar verfügbar |
+|---|---:|---:|
+| 1 | 0,65 s | 10,18 s |
+| 2 | 1,13 s | 6,17 s |
+| 3 | 1,09 s | 2,19 s |
+
+Beide Demo-Dateien blieben in allen drei Läufen unverändert. Es wurde kein Schreibauftrag erzeugt. Die Messungen zeigen den Einfluss des [Prüfintervalls](../pdc/__main__.py) und erlauben keine Laufzeitgarantie für andere Systeme oder Bildbestände.
 
 ## Frühere Prüfung · PDC 2.0.0-rc.2
 

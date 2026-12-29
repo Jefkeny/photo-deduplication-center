@@ -1,144 +1,246 @@
+"""Non-root container entry points. One scanner, one writer, one authenticated Web worker."""
+
 import logging
 import os
+import re
 import sys
 import time
 from pathlib import Path
 
-from . import core, options, service_log
-from .startup import SettingError, Startup, emit, validate_binding
-
-os.umask(0o077)
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-role = sys.argv[1] if len(sys.argv) > 1 else "init"
+from . import __version__
+from . import core as C
 
 
-def validate_service(boot):
-    if core.vault.active():
-        host = options.current_host()
-        if host["LIBRARY_MODE"] == "staging":
-            boot.step(
-                "STAGING",
-                "Importpfad, Freigabe und Startprofil prüfen",
-                "Eigene .env.staging und compose.staging.yml verwenden.",
-            )
-            issues = options.staging_issues(host)
-            if issues:
-                raise SettingError(" ".join(issues))
-        boot.step(
-            "EINSTELLUNGEN",
-            "Geschützte Einstellungen lesen",
-            "PDC_CONFIG_DIR/options/settings.json sowie Eigentümer und Zugriffsrechte prüfen.",
+def validate(role):
+    cfg = C.layout()
+    if not os.getuid() or not os.getgid():
+        raise ValueError("Keine Root-Kennung zulässig.")
+    mounts = {l.split()[4] for l in Path("/proc/self/mountinfo").read_text().splitlines()}
+    required = {str(C.PHOTOS / n) for n in cfg["roots"]}
+    if cfg["quarantine"] and role in ("writer", "web"):
+        required.add(str(C.QUARANTINE))
+    if cfg["delivery"] and role == "writer":
+        required.add(str(C.TARGET))
+    if not required <= mounts:
+        raise ValueError("Bibliotheken und Mounts kontrollieren.")
+    for m in required:
+        if any(other.startswith(m + "/") for other in mounts):
+            raise ValueError("Untergeordnete Mounts sind gesperrt.")
+        expected = role != "writer" or (
+            m == str(C.PHOTOS / "main") and os.environ["MAIN_RO"] != "false"
         )
-        core.vault.refresh()
-    core.validate_runtime(role, step=boot.step)
-    if not core.flag("CHECK_MOUNTS"):
-        emit(
-            boot.service,
-            "WARNUNG",
-            "Mountprüfung deaktiviert. Für den NAS-Betrieb CHECK_MOUNTS aktivieren.",
-        )
+        if m.startswith(str(C.PHOTOS) + "/") and cfg["roots"][Path(m).name].get("external"):
+            expected = True
+        if bool(os.statvfs(m).f_flag & os.ST_RDONLY) != expected:
+            raise ValueError("Schreibschutz entspricht nicht der Freigabe.")
+    return cfg
 
 
-if role in ("scanner", "writer"):
-    logging.getLogger("pdc").addHandler(service_log.ServiceHandler(role))
-if role in ("init", "notify", "cancel-writes", "backup"):
-    core.validate_runtime(role)
-if role == "init":
-    core.init_db()
-elif role == "init-web":
-    with Startup("web") as boot:
-        boot.step(
-            "NETZ",
-            "NAS-Adresse, Port und optionale Container-IP prüfen",
-            "WEB_BIND_IP, WEB_PORT und PDC_CONTAINER_IP prüfen.",
-        )
-        validate_binding()
-        validate_service(boot)
-        core.init_db(step=boot.step)
-        boot.step(
-            "WEB-MODULE",
-            "Webanwendung und Bilddecoder laden",
-            "Abhängigkeiten und Version des PDC-Images prüfen.",
-        )
-        from .web import auth
+def report_writer(c, cfg):
+    from . import writer
 
-        boot.step(
-            "ANMELDUNG",
-            "Lokale Anmeldekonfiguration prüfen",
-            "Zugangsspeicher für WEB_USER und WEB_PASSWORD prüfen. Bei einem Update zuerst einrichten.",
-        )
-        auth.credentials()
-    emit("web", "INFO", "Vorprüfung beendet. Gunicorn kann starten.")
-elif role == "scanner":
-    with Startup("scanner") as boot:
-        validate_service(boot)
-        boot.step(
-            "SCAN-MODULE",
-            "OpenCV, Bilddecoder und Vergleichsfunktionen laden",
-            "Abhängigkeiten und Version des PDC-Images prüfen.",
-        )
-        from .scanner import loop, prepare
-
-        hour, weekday, recovered = prepare(boot.step)
-    day = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")[weekday]
-    emit(
-        "scanner",
-        "BEREIT",
-        f"Zeitplan täglich ab {hour:02d}:00 Uhr, Vollscan {day}. "
-        f"Erneut eingereihte Scans · {recovered}. Modelle werden beim Vollscan geladen.",
+    mode = "manual" if os.environ.get("MAIN_RO") == "true" else "auto"
+    epoch = os.environ["EPOCH"]
+    if not re.fullmatch("[a-f0-9]{32}", epoch):
+        raise ValueError("EPOCH ungültig.")
+    if mode == "auto" and C.setting(c, "mode_signature") != C.sign(
+        ["auto", cfg["revision"], epoch]
+    ):
+        raise ValueError("Aktivierung im Dashboard erforderlich.")
+    if C.setting(c, "epoch") != epoch:
+        C.set_setting(c, "verified", "")
+        C.set_setting(c, "reconcile", 1)
+        C.set_setting(c, "scan", 1)
+    C.set_setting(c, "epoch", epoch)
+    C.set_setting(c, "active", mode)
+    C.set_setting(c, "authorized", cfg["revision"] if mode == "auto" else "")
+    if not C.mode_pending():
+        writer.ready(c)
+    C.event(
+        c,
+        "Writer online · " + ("Main schreibgeschützt" if mode == "manual" else "Main freigegeben"),
     )
-    loop(hour, weekday)
-elif role == "writer":
-    with Startup("writer") as boot:
-        validate_service(boot)
-        from .writer import loop, prepare
 
-        prepare(boot.step)
-    emit("writer", "BEREIT", "Schreibdienst bereit. Warte auf freigegebene Aufträge.")
-    loop()
-elif role == "notify":
-    from .notify import loop
 
-    loop()
-elif role == "backup":
-    core.backup_to(sys.argv[2])
-elif role == "cancel-writes":
-    core.init_db()
-    with core.operation_lock(block=False), core.db() as c:
-        count = c.execute(
-            "UPDATE jobs SET status='cancelled',finished=?,message='Administrativ abgebrochen' WHERE action IN ('move','restore','export') AND status='queued'",
-            (core.now(),),
-        ).rowcount
-        print(f"{count} offene Schreibaufträge abgebrochen; keine Dateien geändert")
-elif role == "health":
-    service = sys.argv[2]
-    if service == "web":
-        import urllib.request
+def watch_state():
+    import hashlib
 
-        with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=5) as r:
-            if r.status != 200 or r.read(8) != b"ok":
-                raise SystemExit("Web nicht bereit")
+    h = hashlib.sha256()
+
+    def failed(err):
+        raise err
+
+    for root, dirs, files in os.walk(C.PHOTOS, followlinks=False, onerror=failed):
+        dirs[:] = sorted(n for n in dirs if not C.ignored(n))
+        for name in sorted(files):
+            if C.ignored(name):
+                continue
+            f = Path(root) / name
+            h.update(os.fsencode(str(f)))
+            h.update(repr(C.signature(f.lstat())).encode())
+    return h.hexdigest()
+
+
+def due(c, p):
+    from datetime import datetime
+
+    previous = int(C.setting(c, "last_scan", "0"))
+    now = datetime.now()
+    last = datetime.fromtimestamp(previous)
+    if C.setting(c, "scan") == "1" or not previous:
+        return True
+    if C.setting(c, "missing") or C.setting(c, "visual_retry") == "1":
+        return C.now() - previous >= 900
+    if p["period"] == "hourly":
+        return C.now() - previous >= 3600
+    if p["period"] == "watch":
+        if C.now() - int(C.setting(c, "watched", 0)) < 120:
+            return False
+        state = watch_state()
+        changed = state != C.setting(c, "tree")
+        C.set_setting(c, "watched", C.now())
+        C.set_setting(c, "tree", state)
+        return changed or C.now() - previous >= 3600
+    if p["period"] == "weekly" and now.weekday() != p["weekday"]:
+        return False
+    return now.hour >= p["hour"] and last < now.replace(
+        hour=p["hour"], minute=0, second=0, microsecond=0
+    )
+
+
+def loop(role):
+    from . import plans, scanner, writer
+
+    if role == "writer":
+        with C.operation_lock(), C.db() as c:
+            writer.recover(c)
+            report_writer(c, C.layout())
     else:
-        base = Path(os.getenv("OUTBOX_ROOT", "/outbox")) if service == "notify" else core.DATA
-        age = time.time() - (base / f"heartbeat-{service}").stat().st_mtime
-        if not 0 <= age < 300:
-            raise SystemExit(f"Heartbeat {age:.0f}s alt")
-elif role == "selftest":
-    import tempfile
+        with C.operation_lock(), C.db() as c:
+            C.set_setting(c, "scan", 1)
+            C.set_setting(c, "verified", "")
+            c.execute("UPDATE tasks SET status='veraltet' WHERE status='queued'")
+            c.execute("UPDATE plans SET status='veraltet' WHERE status='queued'")
+    last_purge = 0
+    C.LOG.info("BEREIT · %s", role)
+    while True:
+        try:
+            C.heartbeat(role)
+            with C.db() as c:
+                if C.setting(c, "setup") != "1":
+                    wait = True
+                else:
+                    C.monitor(c)
+                    wait = C.mode_pending() or C.setting(c, "paused") == "1"
+                pending = c.execute(
+                    "SELECT 1 FROM tasks WHERE status IN ('queued','running') LIMIT 1"
+                ).fetchone()
+                if not wait:
+                    if role == "scanner":
+                        wait = bool(pending) or not due(c, C.policy(c))
+                    else:
+                        wait = bool(
+                            C.setting(c, "missing") or C.setting(c, "attention") or not pending
+                        )
+                        if pending and not C.setting(c, "verified"):
+                            c.execute("UPDATE tasks SET status='veraltet' WHERE status='queued'")
+                            c.execute("UPDATE plans SET status='veraltet' WHERE status='queued'")
+                            C.set_setting(c, "scan", 1)
+                            wait = True
+                        if (
+                            not pending
+                            and not C.setting(c, "attention")
+                            and C.now() - last_purge > 3600
+                            and C.setting(c, "verified")
+                        ):
+                            plans.age_out(c)
+                            last_purge = C.now()
+            if not wait:
+                if role == "scanner":
+                    status = scanner.scan()
+                    C.LOG.info("Abgleich · %s", status)
+                else:
+                    writer.run_next()
+        except BlockingIOError:
+            pass
+        except Exception as exc:  # noqa: BLE001 - role boundary, do not leak paths or access data
+            C.LOG.error("FEHLER · %s · %s", role, type(exc).__name__)
+            with C.db() as c:
+                C.set_setting(c, "verified", "")
+                C.set_setting(c, "reconcile", 1)
+                C.set_setting(c, "scan", 1)
+                C.event(c, role + " · technischer Stopp · " + type(exc).__name__, "error")
+            time.sleep(60)
+        time.sleep(4 if role == "writer" else 10)
 
-    import numpy as np
-    from PIL import Image
 
-    from .quality import features, model
+def main():
+    os.umask(0o077)
+    role = sys.argv[1]
+    if role == "health":
+        name = sys.argv[2]
+        if name == "web":
+            from http.client import HTTPConnection
 
-    with tempfile.TemporaryDirectory() as d:
-        p = Path(d) / "test.jpg"
-        Image.fromarray(
-            np.random.default_rng(42).integers(0, 255, (192, 256, 3), dtype=np.uint8)
-        ).save(p)
-        result, color, embedding = features(p, model())
-        if result[4] is None or len(embedding) != 2000 or len(color) != 192:
-            raise RuntimeError("Modell-Selbsttest fehlgeschlagen")
-        print("BRISQUE + MobileNetV2 + pHash + Farbe: OK")
-else:
-    raise SystemExit("Unbekannte Rolle")
+            h = HTTPConnection("127.0.0.1", 8080, timeout=4)
+            h.request("GET", "/health")
+            if h.getresponse().status != 200:
+                raise SystemExit(1)
+        else:
+            p = C.OUTBOX / "heartbeat" if name == "notify" else C.DATA / ("heartbeat-" + name)
+            if not 0 <= time.time() - p.stat().st_mtime < 300:
+                raise SystemExit(1)
+        return
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [PDC " + __version__ + "] [" + role + "] %(levelname)s · %(message)s",
+    )
+    C.LOG.info("START · Rechte und Dienste prüfen")
+    if os.getuid() == 0 or os.getgid() == 0:
+        raise ValueError("PUID und PGID prüfen.")
+    if role == "notify":
+        from . import notify
+
+        C.LOG.info("BEREIT · Nur freigegebene Telegram-Ereignisse")
+        notify.loop()
+        return
+    if role not in ("web", "writer", "scanner"):
+        raise ValueError("Rolle unbekannt.")
+    validate(role)
+    C.LOG.info("Mounts geprüft · öffne Index")
+    C.init_db()
+    if role == "web":
+        C.LOG.info("Webstart · Port 8080")
+        os.execvp(
+            "gunicorn",
+            [
+                "gunicorn",
+                "--umask",
+                "0o077",
+                "--no-control-socket",
+                "--bind",
+                "0.0.0.0:8080",
+                "--workers",
+                "1",
+                "--threads",
+                "3",
+                "--timeout",
+                "120",
+                "--worker-tmp-dir",
+                "/tmp",
+                "pdc.web:application",
+            ],
+        )
+    loop(role)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001 - process entry point
+        C.LOG.error(
+            "STARTFEHLER · %s · %s",
+            type(e).__name__,
+            str(e) if isinstance(e, ValueError) else "Konfiguration und Berechtigungen prüfen.",
+        )
+        sys.exit(1)

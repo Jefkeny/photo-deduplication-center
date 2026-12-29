@@ -1,18 +1,14 @@
 """Telegram notifier: exclusively sanitized outbox, no photo or inventory mount."""
 
-import contextlib
-import http.client
 import json
 import logging
 import os
 import re
-import sqlite3
 import time
 import urllib.request
 from pathlib import Path
 
 from . import vault
-from .core import allowed_message, flag
 
 LOG = logging.getLogger("pdc.telegram")
 
@@ -38,43 +34,37 @@ def send(token, chat, text):
     ) as r:
         payload = json.loads(r.read(65536))
         if not isinstance(payload, dict) or payload.get("ok") is not True:
-            raise RuntimeError("Telegram antwortet nicht mit ok")
+            raise RuntimeError("Telegram nicht bestätigt")
+
+
+TEXT = {
+    "exact": "Neue exakte Duplikate",
+    "move": "In Quarantäne verschoben",
+    "error": "Sicherheitsstopp oder Fehler",
+    "export": "Übertragen",
+}
 
 
 def loop():
-    if not flag("NOTIFY_ENABLED"):
-        raise RuntimeError("Telegram nicht konfiguriert; Profil notify nicht starten")
-    root = Path(os.getenv("OUTBOX_ROOT", "/outbox"))
-    db = root / "telegram.sqlite3"
+    folder = Path(os.getenv("OUTBOX_ROOT", "/outbox"))
     while True:
-        (root / "heartbeat-notify").touch()
+        (folder / "heartbeat").touch()
         try:
-            credentials = vault.reveal("telegram")
-            token, chat = credentials["token"], credentials["chat"]
-            if not token or not chat:
-                raise ValueError("Telegram nicht konfiguriert")
-            if db.exists():
-                with contextlib.closing(sqlite3.connect(db, timeout=30)) as c, c:
-                    c.execute("PRAGMA trusted_schema=OFF")
-                    c.execute(
-                        "UPDATE messages SET sent=2 WHERE sent=0 AND created<?",
-                        (int(time.time()) - 86400,),
-                    )
-                    rows = c.execute(
-                        "SELECT id,message FROM messages WHERE sent=0 ORDER BY id LIMIT 6"
-                    ).fetchall()
-                if rows:
-                    valid = [r for r in rows if allowed_message(r[1])]
-                    if valid:
-                        send(
-                            token,
-                            chat,
-                            "Photo Deduplication Center\n" + "\n".join(r[1] for r in valid),
-                        )
-                    with contextlib.closing(sqlite3.connect(db, timeout=30)) as c, c:
-                        c.executemany(
-                            "UPDATE messages SET sent=1 WHERE id=?", ((r[0],) for r in rows)
-                        )
-        except (OSError, ValueError, RuntimeError, sqlite3.Error, http.client.HTTPException) as e:
-            LOG.warning("Telegram fehlgeschlagen (%s)", type(e).__name__)
-        time.sleep(60)
+            cred = vault.reveal("telegram")
+            if cred["token"] and cred["chat"]:
+                for file in sorted(folder.glob("*.json"))[:8]:
+                    key, n, when = json.loads(vault.read(file))
+                    if (
+                        key not in TEXT
+                        or type(n) != int
+                        or not 0 <= n <= 1000000000
+                        or type(when) != int
+                    ):
+                        continue
+                    if 0 <= time.time() - when < 86400:
+                        send(cred["token"], cred["chat"], "PDC · " + TEXT[key] + " · " + str(n))
+                    file.unlink()
+        except Exception as exc:  # noqa: BLE001 - role boundary, do not leak paths or access data
+            if not isinstance(exc, FileNotFoundError):
+                LOG.warning("Telegram · %s", type(exc).__name__)
+        time.sleep(45)

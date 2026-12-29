@@ -8,23 +8,19 @@ import secrets
 import stat
 import tempfile
 import threading
-from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-
-from . import options as O
-from .startup import SettingError
 
 _SNAPSHOT = ContextVar("pdc_options", default=None)
 SERIAL = threading.RLock()
 
 
 def active():
-    return bool(os.getenv("PDC_HOME"))
+    return True
 
 
 def home():
-    return Path(os.environ["PDC_HOME"])
+    return Path(os.environ.get("PDC_HOME", "/config"))
 
 
 def keys():
@@ -85,49 +81,6 @@ def load(group):
     return json.loads(read(home() / group / "settings.json"))
 
 
-def refresh():
-    if active():
-        try:
-            snap = load("options")
-        except (json.JSONDecodeError, UnicodeError):
-            raise SettingError("options/settings.json ist kein gültiges UTF-8-JSON. Sicherung prüfen.") from None
-        if not isinstance(snap, dict) or set(snap) != set(O.LIVE):
-            raise SettingError("options/settings.json ist unvollständig. Passende Sicherung prüfen.")
-        host = O.current_host()
-        if host["LIBRARY_MODE"] == "staging" and not snap["STAGING_DIRS"]:
-            raise SettingError(
-                "STAGING_DIRS ist leer. Keine Managed-Einstellungen übernehmen. "
-                "Staging separat mit eigener LIBRARY_ID, DATA_DIR, PDC_CONFIG_DIR und PDC_KEYS_DIR einrichten."
-            )
-        try:
-            validated = O.live_valid(snap, host)
-        except ValueError:
-            raise SettingError(
-                "Gespeicherte Einstellungen passen nicht zur Betriebsart oder sind ungültig. "
-                "STAGING_DIRS, AUTO_DIRS, AUTO_QUARANTINE und WRITE_ENABLED prüfen."
-            ) from None
-        _SNAPSHOT.set(validated)
-    else:
-        _SNAPSHOT.set(None)
-
-
-@contextmanager
-def snapshot():
-    token = _SNAPSHOT.set(None)
-    try:
-        refresh()
-        yield
-    finally:
-        _SNAPSHOT.reset(token)
-
-
-def value(name, default=""):
-    snap = _SNAPSHOT.get()
-    if snap is not None and name in snap:
-        return snap[name]
-    return os.getenv(name, default)
-
-
 def _scrypt(password, salt):
     return hashlib.scrypt(
         password.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=192 * 1024**2, dklen=32
@@ -175,7 +128,7 @@ def check_password(candidate, record=None):
 
 
 def _aad(role):
-    return dump(["pdc-v1", role, os.environ["LIBRARY_ID"], os.environ["LIBRARY_MODE"]])
+    return dump(["pdc-v2", role])
 
 
 def _cipher(role):
@@ -202,19 +155,6 @@ def reveal(role):
         ) from None
 
 
-def job_record(key):
-    if (
-        not 32 <= len(key) <= 512
-        or not key.isprintable()
-        or key != key.strip()
-        or key.startswith("CHANGE_ME")
-    ):
-        raise ValueError(
-            "Der Auftragsschlüssel benötigt 32 bis 512 Zeichen. Alternativ automatisch erzeugen."
-        )
-    return {"key": key}
-
-
 def telegram_record(token, chat):
     import re
 
@@ -225,38 +165,3 @@ def telegram_record(token, chat):
     ):
         raise ValueError("Bot-Token und Empfänger prüfen. Beide zusammen angeben.")
     return {"token": token, "chat": chat}
-
-
-def initialize(host, live, user, password, job="", token="", chat=""):
-    """Run exactly once in the disconnected provisioning container."""
-    os.umask(0o077)
-    for p in (keys(), home()):
-        private_dir(p)
-        if any(p.iterdir()):
-            raise ValueError("Die privaten Ordner müssen bei der Ersteinrichtung leer sein.")
-    host = O.host_valid(host)
-    live = O.live_valid(live, host)
-    os.environ.update(LIBRARY_ID=host["LIBRARY_ID"], LIBRARY_MODE=host["LIBRARY_MODE"])
-    account_data = login_record(user, password)
-    job_data = job_record(job or secrets.token_hex(32))
-    telegram = telegram_record(token, chat)
-    if host["NOTIFY_ENABLED"] == "true" and not token:
-        raise ValueError("Telegram zuerst im Dashboard einrichten und danach aktivieren.")
-    if keys().samefile(home()):
-        raise ValueError("Getrennte Ordner für Schlüssel und Einstellungen wählen.")
-    for name in ("ui", "options", "jobs", "telegram"):
-        (home() / name).mkdir(mode=0o700)
-    for name in ("jobs", "telegram"):
-        put(keys() / ("pdc_" + name), secrets.token_bytes(32))
-    save("ui", account_data)
-    save("options", live)
-    protect("jobs", job_data)
-    protect("telegram", telegram)
-    if (
-        account() != account_data
-        or not check_password(password)
-        or reveal("jobs") != job_data
-        or reveal("telegram") != telegram
-        or load("options") != live
-    ):
-        raise RuntimeError("Zugriff auf den neuen Speicher ist fehlgeschlagen.")

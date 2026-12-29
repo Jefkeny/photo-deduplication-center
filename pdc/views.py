@@ -1,248 +1,524 @@
-"""Authenticated auxiliary views. All untrusted paths and log lines are text."""
+"""Server-rendered screens. Never accept host paths for a file action."""
 
-import html
-from urllib.parse import urlencode
+import json
+import time
+from html import escape as e
+from pathlib import Path
 
+from . import __version__
 from . import core as C
-from . import reviewed as R
-from . import service_log
+from . import plans as P
+from . import settings as S
+from . import writer as W
+from .settings import hidden, inp, select, start
 
-
-def esc(value):
-    return html.escape(str(value), quote=True)
-
-
-CSS = """
-:root{--ink:#16334b;--blue:#126182;--border:#d4dfe8;--accent:#0f7462}
-body{background:#f1f5f8;line-height:1.46;color:var(--ink)}
-nav{gap:7px}nav a{font-size:13px;font-weight:550;padding:8px 9px;border-color:var(--border)}
-nav a[aria-current="page"]{color:white;background:#235a77;border-color:#235a77}
-nav a:hover,.button:hover,button:hover{background:#e8f4fa;border-color:#54829a}
-input,select{font:inherit;border:1px solid #b6c8d5;border-radius:6px;padding:8px;max-width:100%}
-:focus-visible{outline:3px solid #2376b5;outline-offset:3px}
-.panel,.pair,.metric{border-color:var(--border);border-radius:12px}
-h2{font-size:23px;margin-bottom:8px}.pair{padding:18px}
-.pair>p{margin:8px 0 15px}.pair .tag{font-weight:550;color:#405b72}
-.photo{--mark:#9cb0bf;--wash:#edf2f6;--label:#3e586c;background:#f6f8fa;position:relative}
-.photo.keep{--mark:#16804d;--wash:#e0f5e9;--label:#09643c}
-.photo.other{--mark:#cd3449;--wash:#ffeaed;--label:#ac2235}
-.photo h3{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap}
-.mark{font-size:13px;font-weight:650;color:var(--label);background:var(--wash);padding:4px 9px;border-radius:14px}
-.frame{display:block;position:relative;cursor:zoom-in;border-radius:8px}
-.frame img{display:block;pointer-events:none;border:3px solid var(--mark);border-radius:8px;
-background:#e4ebf1;transition:transform .16s ease,box-shadow .16s ease}
-.frame .zoom-label{position:absolute;bottom:9px;right:9px;background:#10293bdc;padding:4px 9px;border-radius:6px;color:white;font-size:12px;pointer-events:none}
-.photo .path{color:#294c65;min-height:18px}
-.details{font-size:13px;color:#405970;margin-bottom:12px}
-.pair-footer{padding-top:12px;display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
-.pair-footer .muted{font-size:13px}
-.large .photo img{height:clamp(280px,53vh,740px)}
-main:has(.large){max-width:1680px}
-main:has(.large) nav,.fact-label{display:none}
-body:has(.large) header{padding:10px 20px}
-body:has(.large) header h1{font-size:19px;margin:0}
-body:has(.large) header span{display:none}
-@media (hover:hover) and (pointer:fine){
-.photo:has(.frame:hover){z-index:5}
-.frame:hover img{transform:translate(var(--dx,0px),var(--dy,0px)) scale(var(--zoom,1));box-shadow:0 12px 40px #17304940}
-.frame:hover .zoom-label{display:none}
+KINDS = {
+    "exact": "Bytegleich",
+    "bundle": "Abweichende Begleitdateien",
+    "similar": "Visuell ähnlich",
+    "review": "Motiv prüfen",
 }
-@media(prefers-reduced-motion:reduce){.frame img{transition:none}}
-.kicker{font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#386b88}
-.primary{padding:11px 17px;background:#126182;color:white;border:1px solid #126182;font-weight:600}
-.primary:hover{background:#0d4965}
-.destination{padding:12px;border-radius:8px;background:#e6f4f1;color:#075d51;overflow-wrap:anywhere}
-.destination code{font-size:14px}.transfer-form{display:block;margin:16px 0 0}
-.folder-list{background:#f9fbfc;border:1px solid var(--border);border-radius:8px;max-height:340px;overflow:auto;margin:12px 0}
-.folder{display:flex;gap:12px;align-items:center;padding:11px;border-bottom:1px solid #e0e7eb;cursor:pointer;overflow-wrap:anywhere}
-.folder:last-child{border-bottom:0}.folder:has(input:checked){background:#e0f0fb}
-.folder span{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
-.folder input{flex-shrink:0;width:18px;height:18px;accent-color:#126182}
-.output{padding:15px;background:#132b3f;color:#e3f0fa;border-radius:9px;max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace}
-.log-tabs{display:flex;gap:6px;flex-wrap:wrap}.log-tabs .active{color:white;background:#235a77}
-.samples{overflow-wrap:anywhere;font-size:14px;padding-left:22px}
-.meta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}
-.meta h2{margin-bottom:0}
-@media(max-width:720px),(max-width:960px) and (max-height:520px),(pointer:coarse) and (max-width:960px){
-body:has(.large) header h1{font-size:0}
-body:has(.large) header h1::after{content:"PDC";font-size:19px}
-body:has(.large) header{padding:6px 12px}
-body:has(.large) #signout button{font-size:13px;padding:6px 8px}
-main:has(.large) .meta h2{font-size:18px}
-main:has(.large) .meta{margin-bottom:7px}
-main:has(.large) .button{font-size:13px;padding:6px}
-.large .photo{display:contents}
-.large .shot{order:1}
-.large .facts{order:2;border-top:2px solid var(--mark);padding-top:7px}
-.large .fact-label{display:inline;color:var(--label)}
-.large .compare{gap:9px}
-.large .photo h3{margin-bottom:4px}
-.large .photo .path{margin:4px 0}
-.large{display:flex;flex-direction:column;align-items:stretch}
-.large>.tag{align-self:flex-start}
-.large>.compare{order:-1}
-.large>.tag,.large>p{margin-top:10px;font-size:13px}
-.compare{grid-template-columns:1fr}.photo img{height:clamp(175px,29vh,275px)}
-.large .photo img{height:clamp(170px,33svh,365px)}
-main{padding:12px}.pair,.panel{padding:11px}.photo{padding:9px}
-nav a{font-size:13px;padding:7px 9px}header{padding:15px;white-space:normal}
-.pager{flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
-.photo h3{font-size:15px}.mark{font-size:12px}
-.panel form,form{max-width:100%}td,th{padding:6px 5px}
+ACTIONS = {
+    "move": "In Quarantäne verschieben",
+    "restore": "Wiederherstellen",
+    "export": "In Main übertragen",
+    "auto": "Automatische Quarantäne",
+    "purge": "Frist abgelaufen",
 }
-"""
-SCRIPT = """
-(()=>{
- const media=matchMedia('(hover:hover) and (pointer:fine)');
- for(const link of document.querySelectorAll('.frame')){
-    link.addEventListener('pointerenter',e=>{
-      if(!media.matches||e.pointerType==='touch')return;
-      const r=link.getBoundingClientRect(),w=document.documentElement.clientWidth,h=innerHeight;
-      const z=Math.max(1,Math.min(Number(link.dataset.zoom),(w-24)/r.width,(h-24)/r.height));
-      const shift=(mid,length,total)=>Math.min(total-12-length/2,Math.max(12+length/2,mid))-mid;
-      link.style.setProperty('--dx',(z===1?0:shift(r.x+r.width/2,r.width*z,w))+'px');
-      link.style.setProperty('--dy',(z===1?0:shift(r.y+r.height/2,r.height*z,h))+'px');
-      link.style.setProperty('--zoom',z);
-    });
- }
- const viewer=document.querySelector('.output');
- if(viewer)viewer.scrollTop=viewer.scrollHeight;
-})();
-"""
+NAV = {
+    "/": "Übersicht",
+    "/pairs": "Vergleiche",
+    "/import": "Übernahme",
+    "/quarantine": "Quarantäne",
+    "/events": "Protokoll",
+    "/settings": "Einstellungen",
+}
+CSS = Path(__file__).with_name("dashboard.css").read_text()
 
 
-def logs(q):
-    service = q.get("service", ["web"])[0]
-    body = service_log.tail(service)
-    tabs = "".join(
-        f'<a href="/logs?service={name}" class="button {"active" if name == service else ""}">{label}</a>'
-        for name, label in service_log.SERVICES.items()
-    )
-    return f"""<div class="panel"><div class="meta"><h2>Dienstprotokolle</h2>
-    <a class="button" href="/logs?service={service}">Aktualisieren</a></div>
-    <p>Letzte 200 Zeilen von PDC. Die Dateien bleiben im Datenordner auch nach dem Containerwechsel erhalten.</p>
-    <div class="log-tabs">{tabs}</div><pre class="output">{esc(body or "Noch keine Einträge. Dienst und Schreibrechte des Datenordners prüfen.")}</pre>
-    <a href="/jobs">Scanprotokoll und Aufträge öffnen →</a></div>"""
-
-
-def reviewed_page(c, q, csrf, page):
-    if not C.staging_enabled():
-        raise ValueError("Nur in Staging verfügbar.")
-    out = f"""<section class="panel"><div class="meta"><h2>Geprüfte Fotos</h2>
-    <a class="button" href="/reviewed">Aktualisieren</a></div>
-    <div class="destination">Ziel in der Fotobibliothek · <code>{R.HOST}</code></div>
-    <p>Übertragen werden die verbleibenden Bilder in den freigegebenen Importordnern mit ihren Unterordnern.
-    Quarantäne und geschützte Ordner bleiben unberührt.</p>"""
-    issues = R.blockers(c)
-    empty = (
-        R.enabled()
-        and not c.execute("SELECT 1 FROM files WHERE present=1 LIMIT 1").fetchone()
-        and c.execute("SELECT 1 FROM transfers WHERE state='done' LIMIT 1").fetchone()
-        and not c.execute(
-            "SELECT 1 FROM transfers WHERE state IN ('moving','attention') LIMIT 1"
-        ).fetchone()
-    )
-    if empty:
-        out += "<p>Im letzten Bestand sind keine Bilder mehr übrig. Nach einem neuen Import einen Vollscan starten.</p>"
-    elif issues:
-        out += (
-            '<div class="warn"><b>Noch nicht bereit</b><ul>'
-            + "".join(f"<li>{esc(issue)}</li>" for issue in issues)
-            + '</ul><a href="/">Zur Übersicht und zum Vollscan →</a></div>'
+def frame(page, body, csrf=None, zoom=1.8):
+    nav = ""
+    if csrf:
+        nav = (
+            "<nav>"
+            + "".join(
+                f'<a href="{u}"'
+                + (' aria-current="page"' if u == page else "")
+                + ">"
+                + title
+                + "</a>"
+                for u, title in NAV.items()
+            )
+            + start(csrf, "logout")
+            + "<button>Abmelden</button></form></nav>"
         )
+    title = NAV.get(page, "Photo Deduplication Center")
+    width = "" if csrf else "narrow"
+    return f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title} · PDC</title><style>{CSS}:root{{--zoom:{float(zoom)}}}</style></head>
+<body><header><div><div><strong>PDC</strong><small>Photo Deduplication Center</small></div>{nav}</div></header>
+<main class="{width}">{body}<footer>PDC {__version__} · Lokale Analyse · Abnahmeversion</footer></main></body></html>"""
+
+
+def date(t):
+    return time.strftime("%d.%m.%Y %H:%M", time.localtime(t))
+
+
+def amount(n):
+    return (
+        f"{n / 1e9:.3f} GB"
+        if n >= 10**9
+        else f"{n / 1e6:.2f} MB"
+        if n >= 10**6
+        else f"{n / 1e3:.1f} kB"
+    ).replace(".", ",")
+
+
+def form(csrf, op, label, alt=False, **values):
+    return (
+        start(csrf, op)
+        + "".join(hidden(k, v) for k, v in values.items())
+        + ('<button class="alt">' if alt else "<button>")
+        + e(label)
+        + "</button></form>"
+    )
+
+
+def listing(rows, empty="Keine Einträge."):
+    x = "".join("<li>" + s + "</li>" for s in rows)
+    return '<ul class="items">' + x + "</ul>" if x else "<p>" + e(empty) + "</p>"
+
+
+def page_no(q):
+    n = q.get("p", "0")
+    return min(int(n), 1000000) if n.isdecimal() and len(n) < 8 else 0
+
+
+def pages(n, more, url):
+    return (
+        '<div class="row">'
+        + (f'<a class="button alt" href="{url}p={n - 1}">Zurück</a>' if n else "")
+        + (f'<a class="button alt" href="{url}p={n + 1}">Weiter</a>' if more else "")
+        + "</div>"
+    )
+
+
+def notices(c):
+    alerts = ""
+    if C.mode_pending():
+        alerts += '<div class="warn">Wechsel angefordert. Dateiaktionen sind bis zum Wechsel des Writers und dem nächsten Abgleich gesperrt.</div>'
+    if C.setting(c, "missing"):
+        alerts += (
+            '<div class="danger">Bibliothek nicht vollständig erreichbar · '
+            + e(C.setting(c, "missing"))
+            + ". PDC prüft erreichbare Quellen weiter. Die gespeicherten Einträge bleiben erhalten. Alle Dateiaktionen sind bis zum vollständigen Abgleich gesperrt.</div>"
+        )
+    if C.setting(c, "attention"):
+        alerts += (
+            '<div class="danger">'
+            + e(C.setting(c, "attention"))
+            + ' <a href="/events">Protokoll und Sicherheitsstopp</a></div>'
+        )
+    if C.setting(c, "paused") == "1":
+        alerts += '<div class="warn">Pause angefordert. Eine laufende Dateioperation wird zuerst abgesichert.</div>'
+    if C.setting(c, "visual_limit") == "1":
+        alerts += '<div class="warn">Grenze offener Bildvergleiche erreicht. Erst Vergleiche prüfen und anschließend erneut scannen.</div>'
+    return alerts
+
+
+def dashboard(c, csrf, q):
+    cfg = C.layout()
+    mode = (
+        "Automatisch · Main für den Writer freigegeben"
+        if C.main_writable(c)
+        else "Manuell · Main read only, nicht verändern"
+    )
+    a = "<h1>Übersicht</h1><p>" + mode + "</p>"
+    total = c.execute("SELECT COUNT(*) FROM files WHERE present=1").fetchone()[0]
+    kinds = dict(c.execute("SELECT p.kind,count(*)" + C.valid_pairs_sql() + " GROUP BY p.kind"))
+    count = c.execute("SELECT count(*) FROM journal WHERE status='quarantined'").fetchone()[0]
+    a += (
+        '<div class="stats">'
+        + "".join(
+            f'<a class="tile" href="{url}">{label}<b>{n:,}</b></a>'.replace(",", ".")
+            for url, label, n in [
+                ("#sources", "Aufnahmen", total),
+                ("/pairs?kind=exact", "Exakte Paare", kinds.get("exact", 0)),
+                ("/pairs", "Offene Vergleiche", sum(kinds.values())),
+                ("/quarantine", "Quarantäne", count),
+            ]
+        )
+        + "</div>"
+    )
+    last = c.execute("SELECT * FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
+    ok = C.setting(c, "verified") and not C.setting(c, "attention")
+    state = "Abgleich abgeschlossen" if ok else "Abgleich oder Freigabe offen"
+    a += '<section><div class="row split"><h2>' + state + '</h2><a href="/">Aktualisieren</a></div>'
+    if last:
+        text = last["summary"] or (C.setting(c, "progress", "0") + " Gruppen geprüft")
+        a += "<p>" + date(last["started"]) + " · " + e(last["status"]) + "<br>" + e(text) + "</p>"
     else:
-        counts, total, excluded = R.folders(c)
-        out += f"<p><b>{'1 freigegebenes Bild' if total == 1 else f'{total:,} freigegebene Bilder'}</b> · {excluded} außerhalb der Freigabe oder geschützt</p>".replace(
-            ",", "."
-        )
-        if total:
-            search = q.get("search", [""])[0][:256]
-            matches = sorted(
-                (f for f in counts if search.casefold() in f.casefold()), key=str.casefold
-            )
-            token = f'<input type="hidden" name="csrf" value="{csrf}">'
-            out += f"""<form method="post" class="transfer-form" action="/reviewed/preview">{token}<input type="hidden" name="mode" value="all">
-            <button class="primary">{"1 Bild prüfen" if total == 1 else f"Alle {total} Bilder prüfen"}</button></form>
-            <h3 style="margin-top:24px">Oder Ordner auswählen</h3>
-            <form method="get" action="/reviewed"><input type="search" aria-label="Ordner filtern" name="search" value="{esc(search)}" placeholder="Ordner filtern"> <button>Filtern</button></form>
-            <p class="muted">Jeder Ordner enthält seine Unterordner. Überschneidungen zählen einmal. Die Auswahl gilt für diese Seite.</p>"""
-            if matches:
-                out += f'<form method="post" class="transfer-form" action="/reviewed/preview">{token}<input type="hidden" name="mode" value="folders"><div class="folder-list">'
-                for name in matches[(page - 1) * 250 : page * 250]:
-                    out += f'<label class="folder"><input type="checkbox" name="folder" value="{esc(name)}">{esc(name)}<span>{counts[name]}</span></label>'
-                out += '</div><button class="primary">Ordnerauswahl prüfen</button></form>'
-            else:
-                out += "<p>Keine passenden Ordner.</p>"
-            for n, label in ((page - 1, "← Zurück"), (page + 1, "Weiter →")):
-                if n > 0 and (n - 1) * 250 < len(matches):
-                    out += f'<a class="button" href="/reviewed?{esc(urlencode({"search": search, "page": n}))}">{label}</a> '
-        out += '<p class="muted">Erst nach der Vorschau und deiner Bestätigung werden Dateien verschoben.</p>'
-    out += '</section><section class="panel"><h3>Übergabejournal</h3>'
-    jobs = c.execute(
-        "SELECT id,status,message FROM jobs WHERE action='export' ORDER BY id DESC LIMIT 10"
-    ).fetchall()
-    status = {
-        "queued": "Vorgemerkt",
-        "running": "Läuft",
-        "done": "Abgeschlossen",
-        "failed": "Fehlgeschlagen",
-        "cancelled": "Abgebrochen",
-        "moving": "In Arbeit",
-        "attention": "Manuell prüfen",
-        "stopped": "Gestoppt",
-    }
-    for item in jobs:
-        done = c.execute(
-            "SELECT count(*) FROM transfers WHERE job_id=? AND state='done'", (item["id"],)
-        ).fetchone()[0]
-        out += f"""<p><b><a href="/reviewed?job={item["id"]}">#{item["id"]} · {esc(status.get(item["status"], item["status"]))}</a></b> · {done} übertragen<br>{esc(item["message"])}</p>"""
-    for r in c.execute(
-        "SELECT * FROM transfers WHERE state IN ('attention','moving') ORDER BY updated DESC LIMIT 20"
-    ):
-        out += f'<div class="warn path">#{r["job_id"]} · {esc(r["state"])} · {esc(r["path"])}<br>Vorgang {esc(r["slot"])}</div>'
-    if q.get("job"):
-        jid = int(q["job"][0])
-        offset = max(0, min(100000, int(q.get("offset", ["0"])[0])))
-        rows = c.execute(
-            "SELECT state,path FROM transfers WHERE job_id=? ORDER BY path LIMIT 51 OFFSET ?",
-            (jid, offset * 50),
-        ).fetchall()
-        out += f'<h3>Dateien in Auftrag #{jid}</h3><ul class="samples">'
-        for r in rows[:50]:
-            out += f"<li>{esc(status.get(r['state'], r['state']))} · {esc(r['path'])}</li>"
-        out += "</ul>"
-        if offset:
-            out += (
-                f'<a class="button" href="/reviewed?job={jid}&amp;offset={offset - 1}">Zurück</a> '
-            )
-        if len(rows) > 50:
-            out += (
-                f'<a class="button" href="/reviewed?job={jid}&amp;offset={offset + 1}">Weiter</a>'
-            )
-    if not jobs:
-        out += '<p class="muted">Noch keine Übergaben.</p>'
-    return out + '<a href="/jobs">Alle Aufträge →</a></section>'
-
-
-def reviewed_preview(token, plan, examples, csrf):
-    folders = plan["folders"]
-    scope = (
-        "".join(f"<li>{esc(path)}</li>" for path in folders)
-        or "<li>Alle freigegebenen Importordner</li>"
+        a += "<p>Warte auf den ersten Scan.</p>"
+    if C.setting(c, "scan") == "1":
+        a += "<p>Neuer Scan vorgemerkt.</p>"
+    a += '<div class="row">' + form(csrf, "scan", "Jetzt prüfen")
+    a += (
+        form(csrf, "resume", "Fortsetzen", True)
+        if C.setting(c, "paused") == "1"
+        else form(csrf, "pause", "Pausieren", True)
     )
-    fields = "".join(f'<input type="hidden" name="folder" value="{esc(path)}">' for path in folders)
-    sample = "".join(f"<li>{esc(path)}</li>" for path in examples)
-    mode = "folders" if folders else "all"
-    return f"""<section class="panel"><p class="kicker">Letzter Schritt · Staging</p>
-    <h2>{plan["count"]} {"Bild" if plan["count"] == 1 else "Bilder"} verschieben?</h2>
-    <p>{plan["size"] / 1048576:.2f} MiB · {plan["raw"]} RAW-Dateien mit reinem Dateivergleich</p>
-    <ul class="samples">{scope}</ul><div class="destination">Ziel · <code>{R.HOST}</code></div>
-    <p>Relative Pfade am Ziel, bis zu acht Beispiele</p><ul class="samples">{sample}</ul>
-    <div class="warn">Die Fotos verlassen den Importordner. Eine Rücknahme über die Quarantäne ist für diese Übergabe nicht möglich.
-    Vorhandene Ziele werden nicht überschrieben. Bei einem Abbruch können bereits übertragene Bilder am Ziel liegen.
-    Während der Übergabe beide Ordner unverändert lassen. Freigabe fünf Minuten gültig.</div>
-    <form method="post" action="/reviewed/commit">
-    <input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="confirm" value="{token}">
-    <input type="hidden" name="mode" value="{mode}">{fields}
-    <button class="primary" type="submit">Jetzt {plan["count"]} {"Bild" if plan["count"] == 1 else "Bilder"} verschieben</button></form>
-    <a href="/reviewed" class="button">Abbrechen</a></section>"""
+    a += "</div></section>"
+    for r in c.execute(
+        "SELECT id,status,total,n FROM plans WHERE status IN ('limit','simulation','queued') ORDER BY created DESC LIMIT 5"
+    ):
+        label = {
+            "queued": "Auftrag freigegeben",
+            "limit": "GB-Grenze überschritten",
+            "simulation": "Simulation",
+        }[r["status"]]
+        url = f'<a href="/plan?key={r["id"]}">Auswahl prüfen</a>' if r["status"] != "queued" else ""
+        a += f'<div class="warn">{label} · {r["n"]} Gruppen · {amount(r["total"])} {url}</div>'
+    a += '<section id="sources"><h2>Bibliotheken</h2>'
+    policy = C.policy(c)
+    for k, data in cfg["roots"].items():
+        n = c.execute("SELECT count(*) FROM files WHERE lib=? AND present=1", (k,)).fetchone()[0]
+        access = (
+            "Extern geschützt"
+            if k in policy["readonly"]
+            else mode
+            if k == "main"
+            else ("Automatik gegen Main" if k in policy["secondary"] else "Einzelfreigabe")
+        )
+        a += f"<p><b>{k} · {n} Aufnahmen</b><br>{e(data['path'])}<small>{access}</small></p>"
+    return a + '<a href="/events">Protokoll und übersprungene Dateien</a></section>'
+
+
+def media(path, url, full=False, allow=True):
+    ext = Path(path).suffix.lower()
+    if not allow:
+        return '<div class="picture">Keine aktuelle Vorschau</div>'
+    if ext in C.MOVIES:
+        return (
+            '<div class="picture"><video controls preload="metadata" playsinline src="'
+            + url
+            + '"></video></div>'
+        )
+    if ext in C.RAW_EXT:
+        return '<div class="picture">RAW · nur Dateivergleich</div>'
+    return (
+        '<div class="picture"><img alt="Bildvorschau" loading="lazy" src="'
+        + url
+        + ("&amp;large=1" if full else "")
+        + '"></div>'
+    )
+
+
+def rank(r):
+    return (
+        not r["error"],
+        (r["width"] or 0) * (r["height"] or 0),
+        -(r["quality"] if r["quality"] is not None else 101),
+        r["sharp"] or 0,
+        r["exif"] or 0,
+        r["lib"] == "main",
+    )
+
+
+def pair(c, key, csrf, full=False):
+    p, a, b = P.compare(c, key)
+    link = "/compare?key=" + p["id"]
+    reason = "Qualitätsvorschlag"
+    if p["kind"] == "exact":
+        reason = (
+            "Main hat Vorrang"
+            if a["lib"] != b["lib"] and "main" in (a["lib"], b["lib"])
+            else "Bytegleich · Auswahl prüfen"
+        )
+    favorite = "a" if rank(a) >= rank(b) else "b"
+    x = '<section><div class="row split"><span class="tag">' + KINDS[p["kind"]] + "</span>"
+    if not full:
+        x += f'<a href="{link}">Groß vergleichen</a>'
+    x += '</div><div class="compare ' + ("large" if full else "pairlist") + '">'
+    opts = C.policy(c)
+    for side, r, opposite in [("a", a, b), ("b", b, a)]:
+        prefer = side == favorite
+        style = "keep" if prefer else "check"
+        idx = c.execute("SELECT rowid FROM files WHERE path=?", (r["path"],)).fetchone()[0]
+        pic = media(r["path"], f"/media?i={idx}&amp;sha={r['sha']}", full, not r["error"])
+        if r["role"] != "video":
+            pic = f'<a href="{link}">{pic}</a>'
+        title = reason if prefer else "Zum Aussortieren prüfen"
+        if p["kind"] in ("bundle", "review"):
+            style = ""
+            title = "Einzeln prüfen"
+        x += f'<figure class="{style}">{pic}<figcaption><strong>{side.upper()} · {title}</strong><p>{e(r["path"])}</p>'
+        files = json.loads(r["parts"])
+        x += (
+            "<small>"
+            + amount(r["bytes"])
+            + " · "
+            + str(len(files))
+            + " Datei(en) · "
+            + date(r["mtime"] / 1e9)
+            + "</small>"
+        )
+        if r["width"]:
+            x += f"<small>{r['width']} × {r['height']} px · Schärfe {r['sharp']} · BRISQUE {r['quality'] if r['quality'] is not None else '–'}</small>"
+        if len(files) > 1:
+            x += "<small>Zusammengehörig · " + e(" + ".join(i["name"] for i in files)) + "</small>"
+        if not C.editable(c, r, opts):
+            x += "<small>" + e(r["restricted"] or "Geschützt oder nur lesbar") + "</small>"
+        if (
+            full
+            and p["kind"] != "review"
+            and C.editable(c, opposite, opts)
+            and not r["restricted"]
+            and C.layout()["quarantine"]
+        ):
+            x += form(
+                csrf,
+                "manual",
+                side.upper() + " behalten · andere Gruppe prüfen",
+                key=key,
+                keep=side,
+            )
+            if p["kind"] == "exact":
+                n = c.execute(
+                    "SELECT count(*) FROM files WHERE bundle=? AND present=1", (r["bundle"],)
+                ).fetchone()[0]
+                if n > 2:
+                    x += form(
+                        csrf,
+                        "group",
+                        f"{side.upper()} als Original für {n} Aufnahmen prüfen",
+                        True,
+                        key=key,
+                        keep=side,
+                    )
+        x += "</figcaption></figure>"
+    x += "</div>"
+    if full:
+        x += "<p>Der Vorschlag gewichtet Auflösung, dann niedrigere BRISQUE-Werte und höhere Schärfe. Das ist kein Nachweis des Originals. Rot markiert einen Prüfkandidaten.</p>"
+        if p["kind"] == "review":
+            x += "<p>Reine Motivähnlichkeit. Keine Quarantäne aus diesem Vergleich.</p>"
+        if p["kind"] == "bundle":
+            x += '<p class="warn">Unterschiedliche Bestandteile. Prüfe jede Begleitdatei vor einer Freigabe.</p>'
+    x += '<div class="row">' + form(csrf, "retain", "Beide behalten und schützen", True, key=key)
+    return x + "</div></section>"
+
+
+def pairs(c, csrf, q):
+    kind = q.get("kind", "")
+    n = page_no(q)
+    if kind not in KINDS:
+        kind = ""
+    rows = c.execute(
+        "SELECT p.id"
+        + C.valid_pairs_sql()
+        + (" AND p.kind=?" if kind else "")
+        + " ORDER BY p.kind,p.distance,p.id LIMIT 9 OFFSET ?",
+        ([kind] if kind else []) + [n * 8],
+    ).fetchall()
+    x = (
+        '<h1>Vergleiche</h1><div class="row"><a href="/pairs">Alle</a>'
+        + "".join(f'<a class="button alt" href="/pairs?kind={k}">{v}</a>' for k, v in KINDS.items())
+        + "</div>"
+    )
+    if not rows:
+        return x + "<section>Hier gibt es keine weiteren offenen Vergleiche.</section>"
+    return (
+        x
+        + "".join(pair(c, r[0], csrf) for r in rows[:8])
+        + pages(n, len(rows) > 8, "/pairs?kind=" + kind + "&amp;")
+    )
+
+
+def transfer(c, csrf, q):
+    cfg = C.layout()
+    x = "<h1>Geprüfte Dateien übernehmen</h1>"
+    if not cfg["delivery"] or len(cfg["roots"]) == 1:
+        return (
+            x
+            + "<section>Für die Übernahme Secondary, Quarantäne und Ziel auf dem Host einrichten.</section>"
+        )
+    choices = {
+        "": "Alle Secondary-Ordner",
+        **{k: k + " · " + r["path"] for k, r in cfg["roots"].items() if k != "main"},
+    }
+    x += (
+        "<section><h2>Ziel in Main</h2><p>"
+        + e(cfg["delivery"]["path"])
+        + "</p><p>Erst alle offenen Vergleiche mit Secondary bearbeiten. PDC verschiebt nur freigegebene, lesbare Gruppen. „Beide behalten“ schützt vor Quarantäne und erlaubt die gewollte Übernahme.</p>"
+    )
+    return (
+        x
+        + start(csrf, "export")
+        + select("source", "Quelle", choices, choices[""])
+        + '<label>Unterordner · optional<textarea rows="4" name="folders"></textarea><small>Je Zeile ein relativer Ordner, etwa Urlaub/Italien. Leer übernimmt alle. Bei allen Quellen gilt die Auswahl für jede Quelle.</small></label><button>Auswahl prüfen</button></form></section>'
+    )
+
+
+def quarantine(c, csrf, q):
+    n = page_no(q)
+    rows = c.execute(
+        "SELECT * FROM journal WHERE status='quarantined' ORDER BY created DESC,id LIMIT 26 OFFSET ?",
+        (n * 25,),
+    ).fetchall()
+    return (
+        "<h1>Quarantäne</h1><section><p>Die Wiederherstellung schützt die zurückgelegte Gruppe vor einer erneuten Quarantäne.</p>"
+        + listing(
+            f'<time>{date(r["created"])}</time><a href="/restore?mid={r["id"]}">{e(r["original"])}</a>'
+            for r in rows[:25]
+        )
+        + "</section>"
+        + pages(n, len(rows) > 25, "/quarantine?")
+    )
+
+
+def restore(c, csrf, mid):
+    j = W.journal_row(c, mid)
+    parts = json.loads(j["parts"])
+    x = (
+        "<h1>Wiederherstellen</h1><section><p>"
+        + e(j["original"])
+        + '</p><div class="compare large">'
+    )
+    for which, label in [("q", "In Quarantäne"), ("current", "Am bisherigen Ort")]:
+        current = which == "current"
+        show = True
+        if current:
+            try:
+                with C.open_photo(C.PHOTOS, j["original"]):
+                    pass
+            except (OSError, ValueError):
+                show = False
+        pic = (
+            media(j["original"], f"/media?mid={mid}&amp;which={which}", True)
+            if show
+            else "<p>Keine erreichbare Datei unter diesem Namen.</p>"
+        )
+        x += "<figure>" + pic + "<figcaption>" + label + "</figcaption></figure>"
+    x += "</div><p>Gruppe · " + e(" + ".join(p["name"] for p in parts)) + "</p>"
+    x += (
+        start(csrf, "restore")
+        + hidden("mid", mid)
+        + select(
+            "choice",
+            "Bei vorhandenem Namen",
+            {
+                "suffix": "Fortlaufend nummerieren",
+                "original": "Nur bei unverändert freiem Namen",
+                "folder": "Anderen Unterordner wählen",
+            },
+            "Fortlaufend nummerieren",
+            "Vorhandene Dateien bleiben erhalten.",
+        )
+    )
+    return (
+        x
+        + inp(
+            "folder",
+            "Anderer Unterordner",
+            "Relativ zur ursprünglichen Bibliothek, etwa Wiederhergestellt/2026.",
+        )
+        + '<div class="row"><button>Wiederherstellung prüfen</button><a href="/quarantine">Abbrechen</a></div></form></section>'
+    )
+
+
+def plan(c, csrf, q):
+    key = q.get("key")
+    r, units = P.read(c, key)
+    n = page_no(q)
+    x = "<h1>" + ACTIONS[r["kind"]] + "</h1><section>"
+    if r["status"] not in ("preview", "limit", "simulation"):
+        return x + "Auftrag ist bereits verarbeitet oder veraltet.</section>"
+    x += (
+        f"<p>{r['n']} Gruppen · {amount(r['total'])} · inklusive aller erkannten Begleitdateien</p>"
+    )
+    if r["total"] > C.policy(c)["gb"] * 10**9:
+        x += '<div class="danger">Die konfigurierte GB-Grenze ist überschritten. Diese Bestätigung genehmigt die gesamte angezeigte Menge.</div>'
+    if r["kind"] == "export":
+        x += "<p>Ziel · " + e(C.layout()["delivery"]["path"]) + "</p>"
+
+    def describe(u):
+        if r["kind"] == "restore":
+            j = W.journal_row(c, u["src"])
+            return (
+                e(j["original"])
+                + " · "
+                + e(u["folder"] if u["choice"] == "folder" else "ursprünglicher Ordner")
+                + " · "
+                + amount(u["size"])
+            )
+        row = C.linked(c, u["src"])
+        names = (
+            e(" + ".join(i["name"] for i in json.loads(row["parts"])))
+            if row
+            else "Eintrag geändert"
+        )
+        return (
+            "<b>"
+            + e(u["src"])
+            + "</b> "
+            + amount(u["size"])
+            + "<small>"
+            + names
+            + ("</small><small>Bleibt · " + e(u["keep"]) if "keep" in u else "")
+            + "</small>"
+        )
+
+    x += listing(describe(u) for u in units[n * 50 : n * 50 + 50]) + pages(
+        n, len(units) > (n + 1) * 50, "/plan?key=" + key + "&amp;"
+    )
+    return (
+        x
+        + '<div class="warn">Die Bestätigung gilt für alle Seiten. PDC verschiebt die komplette Auswahl.</div><div class="row">'
+        + form(csrf, "approve", ACTIONS[r["kind"]] + " bestätigen", key=key)
+        + '<a href="/">Abbrechen</a></div></section>'
+    )
+
+
+def events(c, csrf, q):
+    n = page_no(q)
+    x = "<h1>Protokoll und Ausnahmen</h1>"
+    if C.setting(c, "attention"):
+        x += "<section><h2>Sicherheitsstopp</h2><p>Prüfe zuerst die Dateien auf dem Host, die Sicherung und das Journal. Unfertige Schritte werden als geprüft vermerkt. PDC entfernt keine Restdateien beim Bestätigen.</p>"
+        x += (
+            start(csrf, "ack")
+            + S.password()
+            + inp("phrase", "Nach manueller Kontrolle", "Zum Freigeben GEPRÜFT eingeben.")
+            + "<button>Stopp quittieren und neu prüfen</button></form></section>"
+        )
+    x += (
+        "<section><h2>Letzte Ereignisse</h2>"
+        + listing(
+            "<time>" + date(r["created"]) + "</time>" + e(r["message"])
+            for r in c.execute("SELECT * FROM events ORDER BY id DESC LIMIT 40")
+        )
+        + "</section>"
+    )
+    x += (
+        "<section><h2>Dateijournal</h2>"
+        + listing(
+            "<time>"
+            + date(r["created"])
+            + "</time>"
+            + e(r["status"] + " · " + r["original"] + " → " + r["dest"])
+            + "<small>"
+            + e(r["id"])
+            + "</small>"
+            for r in c.execute(
+                "SELECT * FROM journal ORDER BY status IN ('preparing','copied','published','retiring','purging') DESC,rowid DESC LIMIT 40"
+            )
+        )
+        + "</section>"
+    )
+    rows = c.execute(
+        "SELECT path,reason FROM exclusions ORDER BY path LIMIT 51 OFFSET ?", (50 * n,)
+    ).fetchall()
+    return (
+        x
+        + "<section><h2>Übersprungen oder geschützt</h2>"
+        + listing(e(r["path"]) + "<small>" + e(r["reason"]) + "</small>" for r in rows[:50])
+        + "</section>"
+        + pages(n, len(rows) > 50, "/events?")
+    )

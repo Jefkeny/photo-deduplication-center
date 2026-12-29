@@ -1,91 +1,149 @@
-# Fotos prüfen mit PDC 1.0.1
+# Schritt für Schritt zur eigenen Abnahme
 
-[Installation mit Docker](../README.md#installation-mit-docker) · [Alle Einstellungen](FELDER.md) · [Getrennten Import einrichten](STAGING.md)
+[Image, Download und Umstellung der bisherigen RC-Installation](REGISTRY.md)
 
-## Der erste Vergleich
+## 1. Testbereich vorbereiten
 
-Öffne **Übersicht**. Wenn du zuerst wissen möchtest, wie viele Dateien mehrfach vorhanden sind, wähle **Exakter Scan**. Für verkleinerte Kopien, bearbeitete Bilder und ähnliche Aufnahmen wähle **Vollscan / Fortsetzung (ML)**. Bei großen Sammlungen kann der erste Durchlauf mehrere Stunden dauern. Mit **Pause** und **Fortsetzen** steuerst du die Verarbeitung.
+**Nimm leere Ordner und entbehrliche Kopien.** Verwende weder die Originalbibliothek noch die bisherige PDC-Datenbank, Konfiguration, Schlüssel oder Quarantäne. Die Abnahmeversion erstellt einen eigenen Index und übernimmt keine früheren Schutzentscheidungen. Die frühere Installation kann getrennt bestehen bleiben. Beide Installationen dürfen keine gemeinsamen Schreibziele haben.
 
-| Ansicht | Wofür du sie verwendest |
+Vorausgesetzt sind Linux, ein laufender Docker-Dienst mit `docker compose` V2, ein Dienstkonto ohne Root-Rechte, Python ab 3.8 auf dem Host und genug freier Speicher für das Image, die Datenbank und Kopien. Auf Synology zuerst Container Manager installieren bzw. starten. Bei Proxmox ist eine eigene Linux-VM mit lokalem Docker der vorgesehene Testweg. Direktbetrieb in LXC, Windows, macOS und entfernte Docker-Daemons wurden nicht abgenommen.
+
+Diese Ordner sind Beispiele für File Station. Die ersten vier Ordner legst du selbst an. Kopiere zunächst wenige Testbilder hinein. Der fünfte Ordner entsteht beim Entpacken.
+
+| Ordner | Zweck und Rechte für das Dienstkonto |
 |---|---|
-| Exakte Duplikate | Vergleiche die Ordner und Dateinamen identischer Bilder. |
-| Ähnliche Fotos | Prüfe zum Beispiel, ob ein kleineres Bild eine Kopie oder ein anderer Ausschnitt ist. |
-| Gruppen | Verschaffe dir einen Überblick, wenn mehrere Bilder zusammengehören. |
-| Weitere ML-Kandidaten | Prüfe zusätzliche Vorschläge der Bildanalyse. Hier kannst du beide Fotos behalten. |
-| Analysefehler | Sieh nach, welche Dateien PDC nicht vollständig prüfen konnte. |
-| Aufträge und Protokolle | Verfolge den Fortschritt und lies Meldungen zu einzelnen Vorgängen. |
+| `/volume1/docker/pdc-test/main` | Pflicht. Vorhandene Bibliothek lesen und Unterordner öffnen |
+| `/volume1/docker/pdc-test/secondary` | Optional. Isolierter Import. Für Verschiebungen lesen, anlegen, umbenennen und entfernen |
+| `/volume1/docker/pdc-test/quarantaene` | Eigener, leerer Ordner außerhalb aller Bibliotheken. Für Quarantäne und Rückgabe lesen und schreiben |
+| `/volume1/docker/pdc-test/main/pdc_reviewed` | Eigener Zielordner innerhalb von Main. Für die bestätigte Übernahme lesen und schreiben |
+| `/volume1/docker/pdc-2.0.0-rc.1` | Neuer Projektordner mit `docker-compose.yaml`, `scripts/host.py` und `.env.example` |
 
-Klicke auf eine Vorschau, um beide Varianten groß zu sehen. Achte bei Serienaufnahmen besonders auf Gesichter und kleine Unterschiede. Wenn du beide Aufnahmen magst, wähle **Beide behalten / ignorieren**. PDC schließt den Vergleich und lässt beide Dateien stehen.
+Für Main allein können alle drei optionalen Pfade leer bleiben. Bei Secondary verlangt der Assistent beide Ziele. Willst du nur Main im Automatikmodus testen, musst du eine Quarantäne angeben. Der Host benötigt zusätzlich Schreibrechte des Dienstkontos in den betroffenen Main-Unterordnern. Docker kann fehlende DSM-Rechte nicht erteilen.
 
-## Was bedeutet Quarantäne?
+Kein Projektordner darf unter einem Medienpfad liegen oder umgekehrt. Nur `TARGET` liegt innerhalb von `MAIN`. Keine Symlinks, versteckten Systempfade oder verschachtelten Dateisysteme verwenden. Nutze für die erste Prüfung ein lokales Laufwerk mit POSIX-Rechten. Vermeide gleichzeitige Uploads, Synchronisation und fremde Schreibzugriffe.
 
-**Bibliothek prüfen (Managed)** ist die Standardeinstellung. Die Fotoordner sind schreibgeschützt. Wenn der Schreibdienst aktiv ist, kannst du bei geeigneten Paaren ein Bild als Sicherung kopieren. Danach existieren die beiden Fotos weiterhin am bisherigen Ort und eine zusätzliche Kopie in der Quarantäne.
+## 2. Die eine .env bearbeiten
 
-**Import sortieren (Staging)** ist für einen getrennten Ordner mit neuen Bildern gedacht. Dort kann PDC eine ausgewählte Datei aus dem Import verschieben. Wähle in **Quarantäne** bei einem geeigneten Eintrag **Wiederherstellen** und prüfe vor dem Bestätigen den ursprünglichen Pfad. Die Sicherung bleibt erhalten. Eine abgeschlossene Übergabe in die Bibliothek lässt sich damit nicht rückgängig machen.
+Entpacke das ZIP vollständig. Schalte bei Bedarf die Anzeige versteckter Dateien ein. Kopiere `.env.example` einmalig nach `.env`. Bewahre eine bestehende `.env` auf. Öffne `.env` mit einem Texteditor. Speichere als UTF-8. Die folgenden Werte sind ein Ausschnitt. Die restlichen Zeilen in der Vorlage belassen.
 
-Die Quarantäne ist für geeignete JPEG- und PNG-Paare verfügbar. Andere Formate können je nach Datei verglichen werden, auch wenn keine Quarantäne angeboten wird. Lege vor dem Sortieren eine unabhängige Sicherung an.
-
-## Einstellungen im Browser
-
-Öffne **Einstellungen** und suche nach einem Begriff wie „Zoom“, „Zeitplan“ oder „Ordnerschutz“.
-
-- **Darstellung** bestimmt, wie stark die Vorschau beim Darüberfahren vergrößert wird.
-- **Zeitplan** legt fest, wann PDC täglich nach neuen Dateien und an welchem Wochentag es nach ähnlichen Bildern sucht.
-- **Ordnerschutz und Automatik** legt fest, welche Ordner geschützt sind. Ein bevorzugter Ordner beeinflusst die Empfehlung. Starte nach Änderungen an den Vergleichsregeln einen Vollscan.
-- **Anmeldung** erlaubt einen eigenen Benutzernamen und ein neues Passwort. Nach der Änderung musst du dich auf allen Geräten neu anmelden.
-- **Telegram** versendet auf Wunsch Statusmeldungen. Hinterlege Bot-Token und Empfänger, prüfe das Ziel und aktiviere anschließend den Versand und das passende Zusatzprofil unter **Docker und NAS**. Telegram ist ein externer Dienst.
-
-## Änderungen an Docker übernehmen
-
-Unter **Einstellungen → Docker und NAS** speicherst du einen Entwurf. Die aktive Konfiguration bleibt bis zur Übernahme bestehen. Für Sicherungskopien in Managed aktiviere die Schreibfreigabe und das Profil **Writer**. Für Telegram verwende **Telegram**, für beide zusammen **Writer und Telegram**.
-
-1. Warte, bis laufende Aufträge beendet sind. Sichere die aktive Startdatei und die betroffenen Ordner. Prüfe neue Pfade, Rechte und Netzwerk vorab.
-2. Lade die Startdatei herunter. Stoppe das Managed-Projekt im Projektordner mit `sudo docker compose -p pdc stop`, solange die aktive Datei dort liegt.
-3. Speichere den Download `pdc.env` im Projektordner als `.env`. Prüfe, dass der Dateiname keine weitere Endung hat.
-4. Führe die folgenden Befehle nacheinander aus. Bei einem Fehler halte an und prüfe die Meldung.
-
-```sh
-sudo docker compose -p pdc config --quiet
-sudo docker compose -p pdc up -d --no-build --force-recreate
-sudo docker compose -p pdc ps -a
+```dotenv
+PUID=1026
+PGID=100
+WEB_BIND_IP=192.168.1.50
+WEB_PORT=8097
+PDC_NETWORK=bridge
+MAIN=/volume1/docker/pdc-test/main
+SECONDARY_1=/volume1/docker/pdc-test/secondary
+QUARANTINE=/volume1/docker/pdc-test/quarantaene
+TARGET=/volume1/docker/pdc-test/main/pdc_reviewed
+PID_LIMIT=0
 ```
 
-Prüfe, welche Dienste laufen. Ein abgewählter Schreibdienst muss gestoppt sein. Eine Änderung des Ordners verschiebt keine vorhandenen Daten. Verwende für [Staging](STAGING.md) ein eigenes Projekt mit eigener Startdatei.
+| Feld | So wählst du den Wert |
+|---|---|
+| `PUID`, `PGID` | `id DEIN_DIENSTKONTO` zeigt die Zahlen nach uid und gid. Das Beispiel ist keine Vorgabe. Rechte an jedem Pfad prüfen, auch bei DSM-ACLs. |
+| `WEB_BIND_IP` | Feste lokale IPv4 des Docker-Hosts im eigenen LAN. Die Vorlage `127.0.0.1` ist nur lokal oder über einen Tunnel erreichbar. Keine öffentliche Adresse verwenden. |
+| `WEB_PORT` | Freier Port. Die Vorlage verwendet 8096. Wähle beispielsweise 8097, falls 8096 bereits belegt ist. |
+| `PDC_NETWORK` | `bridge` ist voreingestellt. Ein vorhandenes eigenes Docker-Bridge-Netz wie `pdc` ist möglich. Der Assistent kontrolliert den Treiber. |
+| `FORWARDED_ALLOW_IPS` | Die IP des vertrauenswürdigen Reverse Proxys aus Sicht des Webcontainers. Ohne Proxy bei `127.0.0.1` belassen. |
+| `HTTPS_REQUIRED` | Erst nach Einrichtung eines HTTPS-Proxys auf `true` stellen. Der Proxy muss Host einschließlich Port und das externe Protokoll richtig weiterreichen. PDC selbst hört intern auf HTTP-Port 8080. |
+| `MAIN` | Vollständiger Pfad zur Pflichtbibliothek. Main startet immer im Modus Manuell. |
+| `SECONDARY_1` | Optionaler Eingang. Weitere Pfade mit `SECONDARY_2`, `SECONDARY_3` usw. ergänzen. Die Nummer ist Bestandteil der dauerhaften Zuordnung. |
+| `QUARANTINE` | Gemeinsames separates Rückgabeziel. PDC unterteilt nach Quelle und bisherigem Unterordner. |
+| `TARGET` | Eigener Unterordner von Main für die manuelle Übernahme. Verwende nie Main selbst. |
+| `SCAN_RAM` | Speichergrenze des Scanners. Die Vorlage verwendet 4g. Web, Writer und Benachrichtigungsdienst haben jeweils eine eigene Grenze von 1g. Das sind Obergrenzen. |
+| `PID_LIMIT` | 96 oder 0. Bei der bekannten DSM-Warnung über fehlende PID-Unterstützung direkt 0 wählen. Meldet Docker fehlende Unterstützung, lässt der Assistent die Vorgabe weg. Keine NanoCPU- oder CFS-Vorgabe. |
+| `MAIN_RO`, `EPOCH` | Der Host verwaltet den Schreibschutz und die Kennung der aktuellen Freigabe. Diese Werte nicht selbst ändern. |
 
-## Zugriff im Heimnetz und per Smartphone
+Zusätzliche Bibliotheks-IDs, Telegram-Zugangsdaten, Anmeldepasswort, `OUTBOX_DIR`, `COMPOSE_PROFILES`, `WRITE_ENABLED` und `STAGING_ACK` gehören nicht in diese Datei. Die Kennungen `main`, `s1`, `s2` entstehen aus den Quellfeldern. Der Assistent speichert die geprüften Werte in derselben Datei mit einfachen Anführungszeichen. Die ursprünglichen Kommentare werden dabei ersetzt.
 
-Die [Standardinstallation](../README.md#installation-mit-docker) erlaubt die Anmeldung auf dem Server oder über eine geschützte SSH-Verbindung. Für ein Smartphone eignet sich HTTPS im Heimnetz. Dafür brauchst du ein Zertifikat, dem das Gerät vertraut, und den zugehörigen Schlüssel. Bewahre beide außerhalb des Projekts auf. Das Dienstkonto muss sie lesen können.
+## 3. Erststart auf dem Host
 
-Trage unter **Docker und NAS** die private Netzwerkadresse des Servers, beide Dateipfade und den Namen aus dem Zertifikat ein. Aktiviere die HTTPS-Pflicht und übernimm die Startdatei wie oben. Für direktes HTTPS verwende beim Prüfen und Starten diese Befehle.
+Öffne eine SSH-Sitzung oder ein Terminal auf dem Docker-Host. Prüfe den Ordner. **Führe die Eigentümerbefehle nur in dem neuen, frisch entpackten Paket aus.** Der Pfad darf auch in den übergeordneten Verzeichnissen von keinem nicht vertrauenswürdigen Nutzer ausgetauscht werden. Das gilt besonders für eine spätere Root-Aufgabe.
 
-```sh
-sudo docker compose -p pdc -f docker-compose.yml -f compose.https.yml config --quiet
-sudo docker compose -p pdc -f docker-compose.yml -f compose.https.yml up -d --no-build --force-recreate
-sudo docker compose -p pdc -f docker-compose.yml -f compose.https.yml ps
+```bash
+cd /volume1/docker/pdc-2.0.0-rc.1
+pwd
+ls -la
+python3 --version
+sudo docker compose version
+sha256sum -c SHA256SUMS
 ```
 
-Öffne `https://SERVERNAME:8096/` mit dem Namen aus dem Zertifikat. Melde dich nur an, wenn der Browser das Zertifikat akzeptiert. Beschränke den Zugriff auf das eigene Netz. Verwende die zusätzlichen Dateien bei allen weiteren Compose-Aufrufen für dieses Projekt.
+Die Prüfsummen gelten für die Dateien des unveränderten Archivs. Deine eigene `.env` ist davon ausgenommen. Wenn `sha256sum` auf dem Host fehlt, kannst du die Prüfung in einer separaten Linux-Umgebung durchführen.
 
-## Hilfe
+```bash
+sudo chown root:root . scripts scripts/host.py
+sudo chmod go-w . scripts scripts/host.py
+sudo python3 -I scripts/host.py setup
+```
+
+1. Kontrolliere die vier abgefragten Pfade. Mit Enter übernimmst du den jeweiligen Wert aus der `.env`. Für einen reinen Main-Test bleiben die anderen Werte leer.
+2. Der Assistent lädt das Image aus der GitHub Container Registry. Bei einem Fehler bleiben die bisherigen Container unverändert. Prüfe die [Download-Hinweise](REGISTRY.md). Die Image-Version steht fest in der Compose-Datei.
+3. **Notiere den Einrichtungscode direkt aus dem Terminal.** Der Code wird nur als Prüfsumme gespeichert. Bewahre ihn bis zur ersten Anmeldung geschützt auf. Alle Modelle und Laufzeitabhängigkeiten sind im Image enthalten.
+4. Der Assistent erzeugt ein eigenes Projekt mit dem Namen `pdc2-` und einer zufälligen Endung. Damit sind die Container von früheren Projekten getrennt. Er startet Web, Scanner, Writer und Notify. Öffne in DSM die Ansicht **Container** und kontrolliere die Protokolle. Ein zusätzliches gleichnamiges Projekt im Container Manager ist unnötig.
+5. Prüfe bei Bedarf den Status im selben Projektordner.
+
+```bash
+sudo python3 -I scripts/host.py status
+```
+
+Die Daten liegen nach der Einrichtung in `data`, `config`, `keys` und `outbox` direkt beim Projekt. Die automatisch erzeugte Compose-Datei enthält die Einbindungen für genau diese Installation. Starte die Vorlage vor der Einrichtung nicht über den DSM-Import. Der Host-Assistent übergibt den Projektnamen und die einzige Umgebungsdatei ausdrücklich. Ohne diese Angaben könnte ein zweites Projekt entstehen.
+
+## 4. Im Browser einrichten
+
+Öffne die Adresse aus deiner IP und deinem Port, im Beispiel `http://192.168.1.50:8097`. HTTP schützt Zugangsdaten nicht gegen Mitlesen. Für echte Zugangsdaten nutze einen eingerichteten HTTPS-Zugang oder einen geschützten Tunnel. Gib den Port im Router nicht frei. Beschränke ihn mit der Firewall auf berechtigte Geräte. Bei lokalem Standardzugriff lässt sich auf dem PC zum Beispiel ein Tunnel mit `ssh -L 8097:127.0.0.1:8096 BENUTZER@NAS-IP` öffnen. Im Browser auf diesem PC gilt dann `http://127.0.0.1:8097`.
+
+1. Gib den Einrichtungscode ein. Wähle Namen und ein eigenes Passwort mit mindestens 16 Zeichen.
+2. Kontrolliere die Pfade und die unabhängige Sicherung. **Main beginnt immer Manuell.** Bei normalen Secondary-Quellen ist die automatische Quarantäne exakter Main-Kopien vorausgewählt. Entferne das Häkchen für reine Sichtprüfung. Wähle bei extern verwalteten Quellen zusätzlich den Leseschutz.
+3. Telegram ist freiwillig. Lasse beide Felder leer oder trage Chat-ID und Bot-Token zusammen ein. Der Erstassistent aktiviert bei vollständigen Angaben die vier Ereignisarten. Ändere sie später unter Einstellungen. Notify erhält keine Fotos und keine Indexdatenbank. PDC verschickt nur Ereignisart und Anzahl.
+4. Schließe die Einrichtung ab und melde dich mit deinem PDC-Konto an. Verwende dafür weder das DSM-Passwort noch den Einrichtungscode.
+5. Unter **Übersicht** siehst du den Fortschritt. Klicke auf **Aktualisieren**. Die Voreinstellung ist täglich um 02 Uhr Berliner Zeit, mit 60 Minuten Schutzfrist seit der letzten Dateiänderung. Ändere Zeitplan, Simulation, GB-Grenze, Zoom und weitere Regeln in **Einstellungen**. Änderungen verlangen das aktuelle Passwort.
+
+## 5. Main bei Bedarf freigeben
+
+**Für Secondary ist kein Wechsel von Main erforderlich.** Die bestehende Main-Bibliothek bleibt im manuellen Modus für PDC schreibgeschützt. Der speziell eingebundene Zielordner nimmt ausschließlich bestätigte Übernahmen an.
+
+Für den Test der Main-Quarantäne zuerst den vollständigen Abgleich abwarten. Unter **Einstellungen → Betriebsart von Main** Automatisch auswählen, Warnung lesen, Passwort eingeben, Sicherung bestätigen und `AUF EIGENE GEFAHR` eingeben. Ein automatischer Moduswechsel kann Fotos verschieben und die Zuordnung in Foto-Apps beeinträchtigen. Für den Rückweg Manuell wählen und das Passwort bestätigen. Die Anwendung sperrt neue Dateiaktionen bei der Anforderung.
+
+**Variante A · DSM-Aufgabenplaner.** Erstelle in der Systemsteuerung unter Aufgabenplaner eine geplante Aufgabe mit benutzerdefiniertem Skript. Wähle root, zum Beispiel alle fünf Minuten. Prüfe und schütze den absoluten Programmpfad vor fremden Änderungen. Diese eine Zeile gehört ins Aufgabenfeld.
+
+```bash
+/bin/python3 -I /volume1/docker/pdc-2.0.0-rc.1/scripts/host.py scheduled
+```
+
+Ohne Auftrag beendet sich das Skript direkt. Es überprüft Signatur und Gültigkeit. Ein Wechselauftrag gilt 30 Minuten. Bei Erfolg erstellt Docker nur den Writer neu. Erst mit bestätigtem Modus und vollständigem Neuabgleich sind Dateiaktionen wieder möglich. Unter Linux kann dieselbe Zeile über einen passenden Systemzeitplan laufen. Keine Aufgabe aus einem durch andere Nutzer austauschbaren Verzeichnis ausführen.
+
+**Variante B · Einmal manuell anwenden.** Im Projektordner läuft der gleiche Wechsel mit dem folgenden Befehl.
+
+```bash
+sudo python3 -I scripts/host.py apply
+```
+
+Der Webcontainer erhält keinen Zugriff auf den Docker-Socket. Ein bloßer Container-Neustart ändert die Mount-Rechte nicht. Bleibt ein Auftrag ausstehend, kontrolliere die Ausgabe von `apply`. Bei abgelaufenem Wechsel zuerst Manuell anfordern und anwenden. Danach erneut abgleichen und bei Bedarf neu freigeben.
+
+## 6. Später einen Eingang ergänzen
+
+Unter **Einstellungen** kannst du die aktuellen Startwerte ansehen und eine Pfadliste vorbereiten. Diese enthält nur Pfadfelder. Prüfe sie auf dem Host und übertrage die gewünschten Änderungen in die bestehende `.env`. Keine zweite Umgebungsdatei anlegen. Pausiere PDC vorher, warte auf einen abgeschlossenen Writer-Auftrag und sichere die gesamte Installation konsistent. Die bestehenden Quellen und die bisherige Quarantäne müssen ihre tatsächliche Ordneridentität behalten.
+
+```bash
+sudo python3 -I scripts/host.py reconfigure
+```
+
+Der Host prüft die Pfade und lädt zunächst das Image. Danach stoppt er die Container dieses Projekts, erstellt die Einbindungen und startet die Container wieder. Das kann bei Fehlern eine Betriebsunterbrechung verursachen. Main beginnt wieder Manuell. Die Automatik für einen später ergänzten Eingang aktivierst du bewusst in den Einstellungen. Vorhandene Quellnummern dürfen nicht für eine andere Bibliothek wiederverwendet werden.
+
+## 7. Fehlerhilfe
 
 | Beobachtung | Nächster Schritt |
 |---|---|
-| Die Seite ist vom PC aus nicht erreichbar. | Bei der Voreinstellung öffnest du zuerst die [SSH-Verbindung](../README.md#installation-mit-docker). Verwende am PC Port 18096. |
-| Eingabefelder für vertrauliche Daten fehlen. | Öffne PDC über HTTPS oder den lokalen SSH-Tunnel. |
-| Keine Bilder gefunden. | Prüfe den Fotoordner, die Leserechte des Dienstkontos und **Analysefehler**. |
-| Ein Auftrag bleibt offen. | Prüfe unter **Protokolle**, ob der Schreibdienst bereit ist und ob ein Scan läuft. |
-| Einstellungen oder Schlüssel fehlen. | Prüfe die zusammengehörigen Ordner und die Zugriffsrechte. Überschreibe keine vorhandenen Schlüssel. |
+| Port belegt oder IP nicht erreichbar | Freie Portnummer und die exakte IPv4 des Docker-Hosts prüfen. Bei Parallelbetrieb einen anderen Port wählen. |
+| Keine Loginmaske | Prüfe zuerst Web-Port und Web-Protokoll. Bei einer Neuinstallation erscheint zuerst die Codeabfrage. Cookies müssen erlaubt sein. Hinter einem Proxy müssen Host, Schema und vertrauenswürdige Proxy-Adresse zusammenpassen. |
+| Einrichtungscode verloren | Bei noch leerer Testinstallation in einem neuen Ordner mit freiem Port neu einrichten. Bereits eingerichtete Zugangsdaten lassen sich nicht im Klartext auslesen. Sichere Konto- und Schlüsseldaten gemeinsam mit dem Index. |
+| UID, Besitzer, Rechte oder ACL fehlerhaft | Prüfe die Zahlen und die Rechte durch alle Elternpfade. Die privaten Laufzeitordner verlangen 700. Keine pauschale Freigabe mit 777. |
+| `OUTBOX_DIR` fehlt oder `STAGING_ACK` verlangt | Es wird eine ältere Projektdatei eingelesen. Arbeite im frisch entpackten Ordner und starte über `scripts/host.py`. |
+| Docker kennt kein PID-Limit | `PID_LIMIT=0` einstellen. Bei bestehender Abnahmeinstallation kontrolliert neu konfigurieren. Die generierte YAML enthält dann kein PID-Limit. |
+| Fehler beim Image-Download | Prüfe `sudo docker pull ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1` und die [Hinweise zu GitHub Packages](REGISTRY.md). |
+| Keine Verschiebung | Prüfe Schutzfrist, Simulation, Sperren, Modus, Ordnerrechte, vollständigen Abgleich und offene Vergleiche. Bei zwei Kopien nur innerhalb derselben Bibliothek musst du zuerst das Original wählen. |
+| Technischer Stopp oder unvollständiges Journal | Folge [Sicherheitsstopp](SICHERHEIT.md). Keine geratenen Reparaturen an Datenbank oder Quarantäne. |
 
-### Passwort vergessen
-
-Beende laufende Aufträge. Stoppe das Projekt vollständig. Im Projektordner setzt du das Passwort mit dem folgenden Befehl zurück. Für Staging ergänze `--staging`.
-
-```sh
-sudo python3 -I scripts/einrichten.py --passwort --ohne-build
-```
-
-Gib das neue Passwort zweimal ein und starte die Dienste mit ihrer jeweiligen Konfiguration.
-
-### Was sollte ich sichern?
-
-Sichere Fotos, Quarantäne, Datenordner und Startdatei. Bewahre außerdem Einstellungen und Schlüssel getrennt und geschützt auf. Beide gehören zur selben Installation. Für Managed sind die Vorgaben `/volume1/docker/pdc-config` und `/volume1/docker/pdc-keys`. Prüfe regelmäßig, ob sich die Sicherung wiederherstellen lässt.
+Weitere Prüfungen im Projektordner sind `sudo python3 -I scripts/host.py check` für die gerenderte Compose-Datei und `sudo python3 -I scripts/host.py status` für den Laufzustand. Ein geplantes Stoppen erfolgt über die zum angezeigten Projekt gehörenden Container in DSM. Zum Rückbau erst die geplante Aufgabe deaktivieren und die neuen Container stoppen. Index, Schlüssel, Quarantäne und übernommene Dateien aufbewahren. Die alte Installation benötigt keine Änderung.

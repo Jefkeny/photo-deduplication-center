@@ -1,485 +1,333 @@
-"""Incremental scanner, bounded candidate batches and persistent visual cursor."""
+"""A common incremental index. Names are relative to one stable source ID."""
 
 import collections
-import logging
+import itertools
+import json
 import os
-import sqlite3
+import secrets
 import time
-import uuid
-from datetime import datetime
 from pathlib import Path
 
 from . import core as C
+from . import groups, visual
+from . import indexing as I
 from . import quality as Q
-from . import visual
-from .startup import emit
-
-LOG = logging.getLogger("pdc.scan")
 
 
-def walk(errors):
-    def err(e):
-        errors.append("Ordner nicht lesbar")
-        LOG.warning("Ordner nicht lesbar (%s)", type(e).__name__)
-
-    for root, dirs, files in os.walk(C.PHOTOS, followlinks=False, onerror=err):
-        dirs[:] = sorted(
-            d
-            for d in dirs
-            if not d.startswith(".")
-            and d.lower() not in C.SKIP
-            and not (Path(root) / d).is_symlink()
-        )
-        for name in sorted(files):
-            p = Path(root) / name
-            if (
-                name.startswith(".")
-                or p.suffix.lower() not in C.IMAGE_EXT | C.RAW_EXT
-                or p.is_symlink()
-            ):
-                continue
-            yield p, p.relative_to(C.PHOTOS).as_posix()
+def exclude(c, lib, path, reason, run):
+    c.execute("INSERT OR REPLACE INTO exclusions VALUES(?,?,?,?)", (path, reason, lib, run))
 
 
-def upsert(c, rel, sig, sha, values, version, error, run, color=None, embedding=None):
-    c.execute(
-        """INSERT INTO files(path,size,mtime,ctime,inode,sha,phash,width,height,sharp,quality,exif,analysis,error,seen,present,color,embedding,retry_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?) ON CONFLICT(path) DO UPDATE SET
-      size=excluded.size,mtime=excluded.mtime,ctime=excluded.ctime,inode=excluded.inode,sha=excluded.sha,
-      phash=excluded.phash,width=excluded.width,height=excluded.height,sharp=excluded.sharp,quality=excluded.quality,
-      exif=excluded.exif,analysis=excluded.analysis,error=excluded.error,seen=excluded.seen,present=1,
-      color=excluded.color,embedding=excluded.embedding,retry_at=excluded.retry_at""",
-        (
-            rel,
-            *sig,
-            sha,
-            *values,
-            version,
-            error,
-            run,
-            color,
-            embedding,
-            C.now() + C.integer("RETRY_HOURS", 24, 1, 168) * 3600 if error else 0,
-        ),
-    )
-    visual.changed(c, rel)
-    c.execute("DELETE FROM bands WHERE path=?", (rel,))
-    c.executemany(
-        "INSERT INTO bands VALUES (?,?,?)", ((rel, k, v) for k, v in Q.bands(values[0], embedding))
-    )
-
-
-def add_pair(c, kind, a, b, d=None, color=None, ml=None):
-    pid = C.pair_id(kind, a, b)
-    c.execute(
-        """INSERT INTO pairs(id,kind,a,b,sha_a,sha_b,distance,created,color_distance,ml_similarity) VALUES (?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET active=1,distance=excluded.distance,color_distance=excluded.color_distance,ml_similarity=excluded.ml_similarity""",
-        (pid, kind, a["path"], b["path"], a["sha"], b["sha"], d, C.now(), color, ml),
-    )
-    return pid
-
-
-def exact_pairs(c, allow_auto):
-    policy = repr([C.prefixes(k) for k in ("PREFERRED_DIRS", "PROTECTED_DIRS", "AUTO_DIRS")])
-    if (
-        not (allow_auto and C.flag("AUTO_QUARANTINE") and C.staging_enabled())
-        and C.setting(c, "exact_dirty") == "0"
-        and C.setting(c, "exact_policy") == policy
-    ):
-        return c.execute("SELECT count(*) FROM pairs WHERE kind='exact' AND active=1").fetchone()[
-            0
-        ], 0
-    c.execute("UPDATE pairs SET active=0 WHERE kind='exact' AND active=1")
-    C.set_setting(c, "exact_policy", policy)
-    C.set_setting(c, "exact_dirty", 0)
-    c.execute("DELETE FROM groups WHERE kind='exact'")
-    rows = c.execute(
-        "SELECT f.path,f.sha,f.size,f.error FROM files f JOIN (SELECT sha FROM files WHERE present=1 GROUP BY sha HAVING count(*)>1) d ON f.sha=d.sha WHERE f.present=1 ORDER BY f.sha,f.path"
-    )
-    import itertools
-
-    total = queued = 0
-    sidecars = {}
-    limit = C.integer("AUTO_MAX_PER_SCAN", 100, 0, 10000)
-    for sha, members in itertools.groupby(rows, key=lambda r: r["sha"]):
-        members = sorted(members, key=C.priority)
-        keep = members[0]
-        c.executemany(
-            "INSERT INTO groups VALUES (?,?,?)", (("exact", sha, r["path"]) for r in members)
-        )
-        for drop in members[1:]:
-            pid = add_pair(c, "exact", keep, drop)
-            total += 1
-            if (
-                allow_auto
-                and queued < limit
-                and drop["size"]
-                and not drop["error"]
-                and not keep["error"]
-                and C.auto_allowed(drop["path"], keep["path"])
-            ):
-                if C.retained(c, drop["path"], sha):
-                    continue
-                if (
-                    c.execute("SELECT decision FROM pairs WHERE id=?", (pid,)).fetchone()[0]
-                    != "open"
-                ):
-                    continue
-                if c.execute(
-                    "SELECT 1 FROM moves WHERE original=? AND sha=? AND status IN ('restored','quarantined','copied_only','attention')",
-                    (drop["path"], sha),
-                ).fetchone():
-                    continue
-                try:
-                    blocked = False
-                    for entry in (drop, keep):
-                        path = C.safe_path(C.PHOTOS, entry["path"])
-                        if path.parent not in sidecars:
-                            sidecars[path.parent] = C.sidecar_index(path.parent)
-                        if C.sidecar(path, sidecars[path.parent]):
-                            blocked = True
-                            break
-                    if blocked:
-                        continue
-                except (OSError, ValueError):
-                    continue
-                queued += C.enqueue(c, "move", pid, "b", True)
-    return total, queued
-
-
-def visual_groups(c):
-    # Connected components are review clusters, not equivalence classes.
-    parent = {}
-
-    def root(x):
-        parent.setdefault(x, x)
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    for a, b in c.execute(
-        "SELECT p.a,p.b FROM pairs p JOIN files a ON a.path=p.a AND a.sha=p.sha_a AND a.present=1 JOIN files b ON b.path=p.b AND b.sha=p.sha_b AND b.present=1 WHERE p.active=1 AND p.kind='similar' AND p.decision='open'"
-    ):
-        x, y = root(a), root(b)
-        if x != y:
-            parent[max(x, y)] = min(x, y)
-    c.execute("DELETE FROM groups WHERE kind='similar'")
-    c.executemany("INSERT INTO groups VALUES (?,?,?)", (("similar", root(x), x) for x in parent))
-
-    C.set_setting(c, "groups_dirty", 0)
-
-
-def visual_pairs(c, continuous=False, run=None):
-    return visual.match(c, add_pair, visual_groups, continuous, run)
-
-
-def invalidate_visual(c):
-    visual.invalidate(c)
-
-
-def process_file(c, p, rel, run, mode, scorer, counts):
-    with C.open_photo(C.PHOTOS, rel) as f:
-        sig = C.signature(os.fstat(f.fileno()))
-        old = c.execute(
-            "SELECT size,mtime,ctime,inode,sha,analysis,error,retry_at,present FROM files WHERE path=?",
-            (rel,),
-        ).fetchone()
-        unchanged = old is not None and C.row_sig(old) == sig
-        need = (
-            mode == "full"
-            and p.suffix.lower() in C.IMAGE_EXT
-            and (
-                not unchanged
-                or old["analysis"] != Q.VERSION
-                or (old["error"] and old["retry_at"] <= C.now())
-            )
-        )
-        if unchanged and not need:
-            if not old["present"]:
-                visual.changed(c, rel)
-                c.execute("UPDATE files SET present=1,seen=? WHERE path=?", (run, rel))
-                c.commit()
-            counts["cache"] += 1
-            if old["error"]:
-                counts["decode_errors"] += 1
-            return False
-        sha = old["sha"] if unchanged else C.digest_stream(f)[0]
-        values = (None,) * 6
-        version = error = color = embedding = None
-        if need:
-            common = c.execute(
-                """SELECT phash,width,height,sharp,quality,exif,color,embedding FROM files
-              WHERE present=1 AND sha=? AND analysis=? AND error IS NULL AND phash IS NOT NULL AND color IS NOT NULL LIMIT 1""",
-                (sha, Q.VERSION),
-            ).fetchone()
-            version = Q.VERSION
-            if common:
-                values = tuple(common[:6])
-                color, embedding = common[6:]
-                counts["reused"] += 1
+def collect_one(c, lib, folder, names, reason, run, model, counts, refresh):
+    rel = (folder / names[0]).relative_to(C.PHOTOS).as_posix()
+    suffix = Path(rel).suffix.lower()
+    if suffix not in groups.MEDIA:
+        exclude(c, lib, rel, reason, run)
+        return
+    old = c.execute("SELECT * FROM files WHERE path=?", (rel,)).fetchone()
+    previous = {v["name"]: v for v in json.loads(old["parts"])} if old and old["parts"] else {}
+    members = []
+    for n in names:
+        p = (folder / n).relative_to(C.PHOTOS).as_posix()
+        with C.open_photo(C.PHOTOS, p) as f:
+            s = os.fstat(f.fileno())
+            sig = list(C.signature(s))
+            if s.st_nlink != 1:
+                reason = "Mehrfach verknüpfte Datei"
+            if s.st_size == 0:
+                reason = "Leere Datei"
+            if not refresh and previous.get(n, {}).get("sig") == sig:
+                sha = previous[n]["sha"]
+                counts["cached"] += 1
             else:
-                try:
-                    values, color, embedding = Q.features(f, scorer)
-                    counts["analysed"] += 1
-                except (MemoryError, Q.ModelError):
-                    raise
-                except Q.DECODE_ERRORS as e:
-                    error = type(e).__name__ + ": Analyse nicht möglich"
-                    counts["decode_errors"] += 1
-        if C.signature(os.fstat(f.fileno())) != sig:
-            raise ValueError("Datei geändert")
-        with C.open_photo(C.PHOTOS, rel) as check:
-            if C.signature(os.fstat(check.fileno())) != sig:
-                raise ValueError("Datei ersetzt")
-        upsert(c, rel, sig, sha, values, version, error, run, color, embedding)
-        c.commit()
-        return True
-
-
-def record_paths(c, batch):
-    if batch:
-        c.executemany("INSERT OR IGNORE INTO observed(path) VALUES(?)", batch)
-        c.commit()
-        batch.clear()
-
-
-def scan(mode, scorer_factory=Q.model):
-    if mode not in ("exact", "full"):
-        raise ValueError("Scanmodus")
-    if not C.PHOTOS.is_dir():
-        raise ValueError("Fotoordner fehlt")
-    run = uuid.uuid4().hex
-    errors = []
-    counts = collections.Counter()
-    scorer = None
-    with C.operation_lock():
-        C.vault.refresh()
-        Q.cv2.setNumThreads(C.integer("CV_THREADS", 1, 1, 4))
-        delay = C.integer("SCAN_DELAY_MS", 0, 0, 1000) / 1000
-        start = C.now()
-        with C.db() as c:
-            C.bind_library(c)
-            c.execute(
-                "UPDATE runs SET status='interrupted',finished=? WHERE status='running'", (start,)
-            )
-            c.execute(
-                "UPDATE jobs SET status='cancelled',finished=?,message='Neuer Scan. Erneut prüfen.' WHERE action IN ('move','restore','export') AND status='queued'",
-                (start,),
-            )
-            c.execute(
-                "INSERT INTO runs(id,mode,started,status) VALUES (?,?,?,?)",
-                (run, mode, start, "running"),
-            )
-        try:
-            LOG.info(
-                "SCAN · Verarbeitungssperre erhalten. %s gestartet.",
-                "Vollscan" if mode == "full" else "Scan auf exakte Duplikate",
-            )
-            if mode == "full":
-                LOG.info("MODELLE · Initialisiere BRISQUE und MobileNetV2 für den Vollscan.")
-                try:
-                    scorer = scorer_factory()
-                except Exception as exc:
-                    LOG.error(
-                        "MODELLE · Initialisierung fehlgeschlagen (%s). Modelldateien im Image prüfen.",
-                        type(exc).__name__,
-                    )
-                    raise
-                if scorer is not None:
-                    LOG.info("MODELLE · Bildanalyse geladen.")
-            with C.db() as c:
-                c.execute("CREATE TEMP TABLE observed(path TEXT PRIMARY KEY) WITHOUT ROWID")
-                batch = []
-                last = time.monotonic()
-                for p, rel in walk(errors):
-                    if counts["seen"] % 100 == 0 or time.monotonic() - last > 3:
-                        C.heartbeat("scanner")
-                        if C.setting(c, "paused") == "1":
-                            c.execute(
-                                "UPDATE runs SET status='paused',finished=?,summary=? WHERE id=?",
-                                (C.now(), f"{counts['seen']} Dateien · Cache gespeichert", run),
-                            )
-                            return "paused"
-                        if time.monotonic() - last > 3:
-                            c.execute(
-                                "UPDATE runs SET summary=? WHERE id=?",
-                                (f"{counts['seen']} geprüft · {counts['cache']} Cache", run),
-                            )
-                            c.commit()
-                            last = time.monotonic()
-                    counts["seen"] += 1
-                    try:
-                        rel.encode("utf-8")
-                        expensive = process_file(c, p, rel, run, mode, scorer, counts)
-                        batch.append((rel,))
-                        if len(batch) >= 512:
-                            record_paths(c, batch)
-                        if expensive and delay:
-                            time.sleep(delay)
-                    except (OSError, ValueError) as e:
-                        errors.append(type(e).__name__)
-                        if not isinstance(e, UnicodeError):
-                            visual.changed(c, rel)
-                            c.execute("UPDATE files SET present=0,seen=? WHERE path=?", (run, rel))
-                            c.commit()
-                record_paths(c, batch)
-                if not counts["seen"]:
-                    emptied = (
-                        C.staging_enabled()
-                        and not c.execute("SELECT 1 FROM files WHERE present=1 LIMIT 1").fetchone()
-                        and c.execute(
-                            "SELECT 1 FROM transfers WHERE state='done' LIMIT 1"
-                        ).fetchone()
-                        and not c.execute(
-                            "SELECT 1 FROM transfers WHERE state IN ('attention','moving') LIMIT 1"
-                        ).fetchone()
-                    )
-                    if not emptied:
-                        errors.append("Leerer Mount")
-                if not errors:
-                    missing = c.execute(
-                        "SELECT path FROM files WHERE present=1 AND path NOT IN (SELECT path FROM observed)"
-                    ).fetchall()
-                    for (path,) in missing:
-                        visual.changed(c, path)
-                        c.execute("UPDATE files SET present=0,seen=? WHERE path=?", (run, path))
-                exact, queued = exact_pairs(c, not errors)
-                c.commit()
-                summary = f"{counts['seen']} Dateien · {counts['cache']} Cache · {counts['analysed']} analysiert · {exact} exakte Paare · {queued} Auto-Aufträge"
-                pending = False
-                if mode == "full" and not errors:
-                    similar, checked, pending = visual_pairs(c, True, run)
-                    if C.setting(c, "visual_retry") == "1":
-                        errors.append("Datei im Vergleich verändert")
-                    summary += f" · {similar} neue visuelle Paare · {checked} Vergleiche · Fortsetzung nötig: {pending}"
-                summary += f" · {len(errors)} Lesefehler · {counts['decode_errors']} Analysefehler"
-                status = (
-                    "warning"
-                    if errors
-                    else "paused"
-                    if C.setting(c, "paused") == "1"
-                    else "partial"
-                    if pending
-                    else "done"
-                )
-                c.execute(
-                    "UPDATE runs SET finished=?,status=?,summary=? WHERE id=?",
-                    (C.now(), status, summary, run),
-                )
-                C.event(c, "Scan: " + summary)
-                LOG.info("%s · %d identische Analysen wiederverwendet", summary, counts["reused"])
-                if mode == "full" and status == "done":
-                    C.maintenance(c)
-                return status
-        except BaseException as e:
-            with C.db() as c:
-                c.execute(
-                    "UPDATE runs SET status='failed',finished=?,summary=? WHERE id=?",
-                    (C.now(), type(e).__name__, run),
-                )
-                C.event(c, "Scan fehlgeschlagen (lokales Log)")
-            raise
-
-
-def prepare(step):
-    C.init_db(step=step)
-    step(
-        "ZEITPLAN",
-        "Stunde und Wochentag des Scans prüfen",
-        "SCAN_HOUR und FULL_SCAN_WEEKDAY prüfen.",
-    )
-    hour = C.integer("SCAN_HOUR", 2, 0, 23)
-    weekday = C.integer("FULL_SCAN_WEEKDAY", 6, 0, 6)
-    step(
-        "AUFTRÄGE",
-        "Unterbrochene Scanaufträge erneut einreihen",
-        "Datenbankzugriff und aktive Scanner-Instanzen prüfen.",
-    )
-    with C.db() as c:
-        recovered = c.execute(
-            "UPDATE jobs SET status='queued',message='Nach Neustart erneut gestartet' WHERE action='scan' AND status='running'"
-        ).rowcount
-    step(
-        "HEARTBEAT",
-        "Erstes Lebenszeichen im Datenverzeichnis schreiben",
-        "Schreibrechte und freien Speicher in DATA_DIR prüfen.",
-    )
-    C.heartbeat("scanner")
-    return hour, weekday, recovered
-
-
-def loop(hour, weekday):
-    previous_state = None
-    while True:
-        C.vault.refresh()
-        if C.vault.active():
-            hour = C.integer("SCAN_HOUR", 2, 0, 23)
-            weekday = C.integer("FULL_SCAN_WEEKDAY", 6, 0, 6)
-        job = None
-        try:
-            C.publish_events()
-        except (OSError, sqlite3.Error, ValueError) as e:
-            LOG.warning("Outbox nicht verfügbar (%s)", type(e).__name__)
-        with C.db() as c:
-            c.execute("BEGIN IMMEDIATE")
-            n = datetime.now()
-            day = n.date().isoformat()
-            paused = C.setting(c, "paused") == "1"
-            c.execute(
-                "UPDATE jobs SET status='cancelled',finished=?,message='Freigabe abgelaufen' WHERE action='export' AND status='queued' AND created<?",
-                (C.now(), C.now() - C.integer("JOB_TTL_HOURS", 24, 1, 168) * 3600),
-            )
-            exporting = c.execute(
-                "SELECT 1 FROM jobs WHERE action='export' AND status IN ('queued','running') LIMIT 1"
-            ).fetchone()
-            if (
-                not paused
-                and not exporting
-                and n.hour >= hour
-                and C.setting(c, "last_scheduled_day") != day
-            ):
-                mode = (
-                    "full"
-                    if n.weekday() == weekday or C.setting(c, "visual_complete") != "1"
-                    else "exact"
-                )
-                if not c.execute(
-                    "SELECT 1 FROM jobs WHERE action='scan' AND status='queued'"
-                ).fetchone():
-                    C.enqueue(c, "scan", mode)
-                C.set_setting(c, "last_scheduled_day", day)
-            if not paused and not exporting:
-                job = c.execute(
-                    "SELECT * FROM jobs WHERE action='scan' AND status='queued' ORDER BY id LIMIT 1"
-                ).fetchone()
-                if job:
-                    c.execute("UPDATE jobs SET status='running' WHERE id=?", (job["id"],))
-        if job:
-            previous_state = None
-            emit("scanner", "AUFTRAG", "Scanauftrag übernommen. Warte auf die Verarbeitungssperre.")
-            try:
-                result = scan(job["target"])
-                status = "queued" if result == "paused" else "done"
-                msg = result
-            except Exception as e:  # noqa: BLE001 - record failure at worker boundary and keep scheduling
-                LOG.error("Scan fehlgeschlagen (%s)", type(e).__name__)
-                status = "failed"
-                msg = type(e).__name__
-            with C.db() as c:
-                c.execute(
-                    "UPDATE jobs SET status=?,message=?,finished=? WHERE id=?",
-                    (status, msg, C.now(), job["id"]),
-                )
+                sha, seen = C.digest_stream(f)
+                if list(seen) != sig:
+                    raise ValueError("Gruppe während des Scans geändert")
+                counts["hashed"] += 1
+            members.append({"name": n, "sig": sig, "sha": sha})
+    if counts["catalog"] or any(
+        part.casefold() in C.EXTERNAL for part in folder.relative_to(C.PHOTOS).parts
+    ):
+        reason = "Extern verwaltete Bibliothek"
+    first = members[0]
+    sha = first["sha"]
+    sig = first["sig"]
+    digest = C.bundle_id((m["name"], m["sha"]) for m in members)
+    role = "video" if suffix in C.MOVIES else "raw" if suffix in C.RAW_EXT else "image"
+    detail = C.canonical(members)
+    if (
+        old
+        and old["present"]
+        and old["parts"] == detail
+        and old["analysis"] == Q.VERSION
+        and old["error"]
+        and old["retry_at"] > C.now()
+    ):
+        c.execute("UPDATE files SET seen=? WHERE path=?", (run, rel))
+        exclude(c, lib, rel, old["error"], run)
+        return
+    if (
+        old
+        and old["present"]
+        and old["parts"] == detail
+        and old["restricted"] == reason
+        and old["analysis"] == Q.VERSION
+        and not old["error"]
+    ):
+        c.execute("UPDATE files SET seen=? WHERE path=?", (run, rel))
+        if reason:
+            exclude(c, lib, rel, reason, run)
+        return
+    vals = (None,) * 6
+    color = embedding = error = None
+    if role == "image" and first["sig"][0]:
+        same = c.execute(
+            "SELECT phash,width,height,sharp,quality,exif,color,embedding FROM files WHERE present=1 AND sha=? AND analysis=? AND error IS NULL AND phash IS NOT NULL LIMIT 1",
+            (sha, Q.VERSION),
+        ).fetchone()
+        if same:
+            vals, color, embedding = tuple(same[:6]), same[6], same[7]
         else:
-            if previous_state != paused:
-                emit(
-                    "scanner",
-                    "PAUSE" if paused else "WARTEN",
-                    "Scanbetrieb pausiert."
-                    if paused
-                    else "Kein Auftrag fällig. Warte auf Zeitplan oder manuellen Scan.",
+            try:
+                with C.open_photo(C.PHOTOS, rel) as f:
+                    vals, color, embedding = Q.features(f, model)
+                    if list(C.signature(os.fstat(f.fileno()))) != sig:
+                        raise OSError("Geänderte Aufnahme")
+                counts["analysed"] += 1
+            except Q.DECODE_ERRORS:
+                error = "Bild nicht vollständig lesbar oder Größenlimit überschritten"
+                reason = error
+    elif role == "video":
+        with C.open_photo(C.PHOTOS, rel) as f:
+            header = f.read(32)
+        if suffix in (".mov", ".m4v", ".mp4", ".3gp") and header[4:8] not in (
+            b"ftyp",
+            b"mdat",
+            b"moov",
+            b"wide",
+            b"free",
+        ):
+            reason = "Unklare Videostruktur"
+    if role == "raw" and suffix == ".raw":
+        reason = "RAW ohne eindeutiges Kameraformat, nur Hashvergleich"
+    if reason:
+        exclude(c, lib, rel, reason, run)
+    I.upsert(c, rel, sig, sha, vals, Q.VERSION, error, run, color, embedding)
+    size = sum(m["sig"][0] for m in members)
+    stable = max(max(m["sig"][1:3]) for m in members) // 10**9
+    c.execute(
+        "UPDATE files SET lib=?,bundle=?,parts=?,bytes=?,restricted=?,stable=?,role=? WHERE path=?",
+        (lib, digest, detail, size, reason, stable, role, rel),
+    )
+    if old and old["bundle"] != digest:
+        c.execute("UPDATE pairs SET decision='open' WHERE a=? OR b=?", (rel, rel))
+        c.execute("DELETE FROM protected WHERE path=? AND bundle<>?", (rel, digest))
+    if first["sig"][0] and counts["analysed"] != counts["last"]:
+        counts["last"] = counts["analysed"]
+        if counts["delay"]:
+            time.sleep(counts["delay"] / 1000)
+
+
+def index_library(c, lib, run, model, counts, refresh):
+    base = C.PHOTOS / lib
+    counts["catalog"] = groups.catalog_path(C.layout()["roots"][lib]["path"])
+    prev = c.execute("SELECT count(*) FROM files WHERE lib=? AND present=1", (lib,)).fetchone()[0]
+    complete = True
+
+    def onerror(exc):
+        nonlocal complete
+        complete = False
+
+    for root, dirs, files in os.walk(base, onerror=onerror, followlinks=False):
+        root = Path(root)
+        dirs[:] = sorted(
+            n
+            for n in dirs
+            if not C.ignored(n)
+            and not (root / n).is_symlink()
+            and (root / n).stat().st_dev == base.stat().st_dev
+        )
+        for names, reason in groups.collect(root, files):
+            counts["seen"] += 1
+            if counts["seen"] % 128 == 0 or time.monotonic() - counts["time"] > 4:
+                C.heartbeat("scanner")
+                C.set_setting(c, "progress", counts["seen"])
+                c.commit()
+                counts["time"] = time.monotonic()
+                if C.setting(c, "paused") == "1":
+                    raise InterruptedError
+            path = (root / names[0]).relative_to(C.PHOTOS).as_posix()
+            try:
+                if not path.isprintable() or not all(n.isprintable() for n in names):
+                    raise ValueError()
+                if any((root / n).is_symlink() for n in names):
+                    exclude(c, lib, path, "Verknüpfung in der Gruppe", run)
+                    continue
+                collect_one(c, lib, root, names, reason, run, model, counts, refresh)
+            except (FileNotFoundError, PermissionError, ValueError, UnicodeError) as exc:
+                report = path.encode("utf-8", "replace").decode()
+                exclude(c, lib, report, "Übersprungen · " + type(exc).__name__, run)
+                if isinstance(exc, PermissionError):
+                    complete = False
+                c.execute(
+                    "UPDATE files SET restricted='Eintrag nicht prüfbar',seen=? WHERE path=?",
+                    (run, report),
                 )
-                previous_state = paused
-            time.sleep(10)
+    if C.root_id(base) != C.layout()["roots"][lib]["id"]:
+        return False
+    observed = c.execute(
+        "SELECT count(*) FROM files WHERE lib=? AND seen=? AND present=1", (lib, run)
+    ).fetchone()[0]
+    if not observed and prev and not C.setting(c, "emptied/" + lib):
+        complete = False
+    if observed:
+        C.set_setting(c, "emptied/" + lib, "")
+    if not complete:
+        return False
+    for (path,) in c.execute(
+        "SELECT path FROM files WHERE present=1 AND lib=? AND seen<>?", (lib, run)
+    ).fetchall():
+        visual.changed(c, path)
+        c.execute("UPDATE files SET present=0 WHERE path=?", (path,))
+    c.execute("DELETE FROM exclusions WHERE lib=? AND seen<>?", (lib, run))
+    return True
+
+
+def protections(c):
+    # Path + contents are the default. Only unambiguous original inodes may carry protection to a new name.
+    c.execute(
+        "CREATE TEMP TABLE IF NOT EXISTS pinned(identity TEXT,path TEXT,PRIMARY KEY(identity,path))"
+    )
+    c.execute("DELETE FROM pinned")
+    for r in c.execute(
+        "SELECT f.* FROM files f WHERE f.present=1 AND f.bundle IN (SELECT bundle FROM protected)"
+    ):
+        c.execute("INSERT INTO pinned VALUES(?,?)", (C.identity(r), r["path"]))
+    for p in c.execute("SELECT * FROM protected").fetchall():
+        r = C.linked(c, p["path"])
+        if r and r["bundle"] == p["bundle"]:
+            if C.identity(r) != p["identity"]:
+                C.flag_protection(c, r, p["reason"])
+            continue
+        target = c.execute("SELECT path FROM pinned WHERE identity=?", (p["identity"],)).fetchall()
+        if len(target) == 1:
+            c.execute("DELETE FROM protected WHERE path=?", (p["path"],))
+            C.flag_protection(c, C.linked(c, target[0][0]), p["reason"])
+
+
+def regroup(c):
+    c.execute("UPDATE pairs SET active=0 WHERE kind IN ('exact','bundle')")
+    c.execute("DELETE FROM groups WHERE kind='exact'")
+    found = 0
+    rows = c.execute("""SELECT f.* FROM files f JOIN
+      (SELECT sha FROM files WHERE present=1 AND size>0 GROUP BY sha HAVING count(*)>1) d ON f.sha=d.sha
+      WHERE f.present=1 ORDER BY f.sha, f.bundle, f.lib<>'main', f.restricted<>'',f.path""")
+    for _, bysha in itertools.groupby(rows, key=lambda x: x["sha"]):
+        prior = None
+        for bundle, same in itertools.groupby(bysha, key=lambda x: x["bundle"]):
+            first = next(same)
+            if prior is not None:
+                I.add_pair(c, "bundle", prior, first)
+            else:
+                prior = first
+            for count, other in enumerate(same):
+                if not count:
+                    c.execute("INSERT INTO groups VALUES('exact',?,?)", (bundle, first["path"]))
+                c.execute("INSERT INTO groups VALUES('exact',?,?)", (bundle, other["path"]))
+                key = C.pair_id("exact", first, other)
+                if not c.execute("SELECT 1 FROM pairs WHERE id=?", (key,)).fetchone():
+                    found += 1
+                I.add_pair(c, "exact", first, other)
+    C.set_setting(c, "exact_dirty", 0)
+    C.heartbeat("scanner")
+    if found:
+        C.event(c, "Neue exakte Paare · " + str(found), "exact", found)
+
+
+def scan(force=False):
+    with C.operation_lock(), C.db() as c:
+        cfg = C.layout()
+        if C.setting(c, "paused") == "1":
+            return "paused"
+        policy = C.policy(c)
+        bad = C.offline(cfg)
+        if bad:
+            C.gate(c, bad)
+        run = secrets.token_hex(16)
+        C.set_setting(c, "verified", "")
+        C.set_setting(c, "scan", 0)
+        C.set_setting(c, "progress", 0)
+        c.execute("UPDATE runs SET status='interrupted' WHERE status='running'")
+        c.execute(
+            "UPDATE plans SET status='veraltet' WHERE status IN ('preview','queued','limit','simulation')"
+        )
+        c.execute("UPDATE tasks SET status='veraltet' WHERE status='queued'")
+        c.execute("INSERT INTO runs VALUES(?,?,NULL,'running','')", (run, C.now()))
+        c.commit()
+        counts = collections.Counter()
+        counts["delay"] = policy["delay"]
+        counts["time"] = time.monotonic()
+        model = Q.model()
+        refresh = force or C.setting(c, "reconcile") == "1"
+        for lib in cfg["roots"]:
+            if lib in bad:
+                continue
+            try:
+                if not index_library(c, lib, run, model, counts, refresh):
+                    bad.append(lib)
+            except InterruptedError:
+                c.execute("UPDATE runs SET status='paused',finished=? WHERE id=?", (C.now(), run))
+                C.set_setting(c, "scan", 1)
+                return "paused"
+            except OSError:
+                bad.append(lib)
+            c.commit()
+        bad = sorted(set(bad + C.offline()))
+        if bad:
+            C.gate(c, bad)
+        protections(c)
+        regroup(c)
+        if not bad:
+            os.environ["SIMILAR_DISTANCE"] = str(policy["radius"])
+            visual.match(c, I.add_pair, I.visual_groups, True, run)
+        bad = sorted(set(bad + C.offline()))
+        C.gate(c, bad)
+        state = "offline" if bad else "done"
+        if not bad and (
+            C.setting(c, "visual_complete") != "1"
+            or C.setting(c, "visual_retry") == "1"
+            or C.setting(c, "paused") == "1"
+        ):
+            state = "partial"
+        summary = f"{counts['seen']} Gruppen · {counts['hashed']} Hashes · {counts['cached']} aus Cache · {counts['analysed']} Bildanalysen"
+        c.execute(
+            "UPDATE runs SET finished=?,status=?,summary=? WHERE id=?",
+            (C.now(), state, summary, run),
+        )
+        C.set_setting(c, "last_scan", C.now())
+        if state == "partial":
+            C.event(
+                c,
+                "Bildabgleich unvollständig. Keine Dateiaktionen bis zum nächsten erfolgreichen Scan.",
+                "error",
+            )
+        if state == "done" and not C.mode_pending() and not C.setting(c, "attention"):
+            C.set_setting(c, "verified", run)
+            C.set_setting(c, "reconcile", 0)
+            C.set_setting(c, "scan", 0)
+            c.commit()
+            from .plans import auto
+
+            auto(c)
+        if state == "offline":
+            C.set_setting(c, "unmounted", ", ".join(sorted(C.offline())))
+            C.set_setting(c, "scan", 0)
+        if (
+            state == "partial"
+            and C.setting(c, "visual_limit") != "1"
+            and C.setting(c, "visual_retry") != "1"
+        ):
+            C.set_setting(c, "scan", 1)
+        C.event(c, summary + " · " + state)
         C.heartbeat("scanner")
+        return state

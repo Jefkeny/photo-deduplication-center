@@ -152,6 +152,6 @@ def page(csrf, nonce, secure, message=""):
 <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path class="slash" d="M3 3L21 21"/></svg></button></div>
 <button type="submit">Anmelden<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button></form>
 <details><summary>Wo finde ich meine Zugangsdaten?</summary>
-<p>Verwende dein PDC-Konto. Bei der Ersteinrichtung lautet der Benutzername admin. Das Passwort legst du selbst fest. Hilfe zum Zurücksetzen findest du in docs/README.md.</p></details>
+<p>Verwende dein PDC-Konto. Den Benutzernamen und das Passwort legst du bei der Einrichtung fest. Der Vorschlag für den Benutzernamen ist admin. Hinweise zur Sicherung stehen in docs/README.md.</p></details>
 <p class="transport"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="9" width="14" height="10" rx="2"/><path d="{lock}"/></svg>{transport}</p>
 </section></main><script nonce="{nonce}">{TOGGLE}</script></body></html>"""

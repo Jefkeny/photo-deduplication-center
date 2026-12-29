@@ -6,7 +6,6 @@ Only random opaque identifiers go into cookies. No user or session data in SQLit
 
 import hmac
 import math
-import os
 import re
 import secrets
 import threading
@@ -27,21 +26,8 @@ _CREDENTIAL_KEY = secrets.token_bytes(32)
 
 
 def credentials():
-    if vault.active():
-        rec = vault.account()
-        return rec["user"], rec["salt"] + rec["scrypt"]
-    user = os.getenv("WEB_USER", "admin")
-    password = C.secret("WEB_PASSWORD")
-    if (
-        ":" in user
-        or not user
-        or not user.isprintable()
-        or not password.isprintable()
-        or len(password.strip()) < 16
-        or password.startswith("CHANGE_ME")
-    ):
-        raise RuntimeError("WEB_PASSWORD muss mindestens 16 Zeichen haben. Platzhalter ersetzen.")
-    return user, password
+    rec = vault.account()
+    return rec["user"], rec["salt"] + rec["scrypt"]
 
 
 def idle_seconds():

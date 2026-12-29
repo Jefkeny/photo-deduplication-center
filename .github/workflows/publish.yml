@@ -1,0 +1,113 @@
+name: PDC image
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish.yml"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "requirements.txt"
+      - "docker-compose.yaml"
+      - "pdc/**"
+      - "models/**"
+      - "scripts/**"
+      - "tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pdc-ghcr
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/jefkeny/photo-deduplication-center
+
+jobs:
+  image:
+    if: github.repository == 'Jefkeny/photo-deduplication-center' && github.ref == 'refs/heads/main'
+    name: Test and stage ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate release, Compose and checksums
+        run: |
+          set -euo pipefail
+          sha256sum --quiet -c SHA256SUMS
+          python3 -I tests/compose_test.py
+          version=$(python3 -c 'from pdc import __version__; print(__version__)')
+          test "$(python3 -c 'from scripts.host import IMAGE; print(IMAGE)')" = "$IMAGE:$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build and verify models and unit tests
+        run: |
+          set -euo pipefail
+          docker build --pull --platform linux/${{ matrix.arch }} \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --tag "$IMAGE:$VERSION" .
+          test "$(docker image inspect --format '{{.Architecture}}' "$IMAGE:$VERSION")" = '${{ matrix.arch }}'
+      - name: Start all four services with disposable directories
+        run: bash tests/containers.sh
+      - name: Push tested platform
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          staged="$IMAGE:run-$GITHUB_RUN_ID-${{ matrix.arch }}"
+          docker tag "$IMAGE:$VERSION" "$staged"
+          docker push "$staged"
+
+  publish:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publish multi-platform image and verify registry access
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ref=$(python3 -c 'from scripts.host import IMAGE; print(IMAGE)')
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          docker buildx imagetools create --tag "$ref" \
+            "$IMAGE:run-$GITHUB_RUN_ID-amd64" "$IMAGE:run-$GITHUB_RUN_ID-arm64"
+          docker buildx imagetools inspect "$ref" --raw | \
+            jq -e '([.manifests[].platform | select(.os=="linux") | .architecture] | unique) == ["amd64","arm64"]'
+          docker pull "$ref"
+          docker image inspect --format '{{index .RepoDigests 0}}' "$ref" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$GITHUB_SHA"
+      - name: Test anonymous pull
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          ref=$(python3 -c 'from scripts.host import IMAGE; print(IMAGE)')
+          if docker pull "$ref"; then
+            echo "Anonymous pull verified for $ref" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Anonymous pull unavailable. Check package visibility in GitHub Packages."
+            echo "Authenticated pull passed. Anonymous pull unavailable." >> "$GITHUB_STEP_SUMMARY"
+          fi

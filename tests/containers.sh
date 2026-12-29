@@ -9,7 +9,7 @@ cp scripts/host.py "$project/scripts/"
 sed -e "s|^PUID=.*|PUID=$(id -u)|" -e "s|^PGID=.*|PGID=$(id -g)|" \
     -e "s|^MAIN=.*|MAIN=$work/main|" -e "s|^TARGET=.*|TARGET=$work/main/reviewed|" \
     -e "s|^SECONDARY_1=.*|SECONDARY_1=$work/secondary|" \
-    -e "s|^QUARANTINE=.*|QUARANTINE=$work/quarantine|" .env.example > "$project/.env"
+    -e "s|^QUARANTINE=.*|QUARANTINE=$work/quarantine|" scripts/host.env.example > "$project/.env"
 cd "$project"
 sudo chown root:root . scripts scripts/host.py
 sudo chmod go-w . scripts scripts/host.py

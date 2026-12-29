@@ -25,8 +25,7 @@ def call(*args):
 
 
 print("Python", sys.version.split()[0], call("version", "--short").decode().strip())
-template = H["parse"]((source / ".env.example").read_text())
-assert H["compose"](template) == (source / "docker-compose.yaml").read_bytes()
+template = H["parse"]((source / "scripts/host.env.example").read_text())
 
 
 def probe(count, pids, readonly=True):
@@ -104,3 +103,87 @@ def probe(count, pids, readonly=True):
 
 for args in ((0, False), (1, False), (2, True), (2, False, False)):
     probe(*args)
+
+
+def direct(secondary):
+    with tempfile.TemporaryDirectory() as d:
+        parent = Path(d)
+        root = parent / "volume1/docker/PDC"
+        root.mkdir(parents=True)
+        for name in ("main", "leer"):
+            (root / "demo" / name).mkdir(parents=True)
+        compose = root / "docker-compose.yaml"
+        compose.write_bytes((source / compose.name).read_bytes())
+        values = (source / ".env.example").read_text()
+        if secondary:
+            for field, part in (
+                ("MAIN", "main"),
+                ("SECONDARY_1", "import"),
+                ("QUARANTINE", "safe"),
+                ("TARGET", "main/target"),
+            ):
+                p = parent / part
+                p.mkdir(parents=True)
+                values = values.replace(
+                    field + "=" + ("./demo/main" if field == "MAIN" else ""), field + "=" + str(p)
+                )
+        (root / ".env").write_text(values)
+        doc = json.loads(
+            call(
+                "-p",
+                "pdc_v2",
+                "--env-file",
+                str(root / ".env"),
+                "-f",
+                str(compose),
+                "config",
+                "--format",
+                "json",
+            )
+        )
+        services = doc["services"]
+        assert set(services) == {"setup", "web", "scanner", "writer", "notify"}
+        for role, service in services.items():
+            assert service["image"] == H["IMAGE"] and "build" not in service
+            assert service["read_only"] and not service.get("privileged")
+            assert "pids_limit" not in service and "cpus" not in service
+            assert bool(service.get("ports")) == (role == "web")
+            assert service["environment"]["PDC_GUI"] == "1"
+            mounts = {e["target"]: e for e in service["volumes"]}
+            for target, bind in mounts.items():
+                assert bind["type"] == "bind"
+                media = target.startswith("/libraries/") or target in ("/delivery", "/quarantine")
+                assert bool((bind.get("bind") or {}).get("create_host_path")) != media
+                if media:
+                    assert Path(bind["source"]).is_dir()
+                    if role != "writer" or target == "/libraries/main":
+                        assert bind.get("read_only") is True
+                else:
+                    assert Path(bind["source"]).relative_to(root).parts[0] in (
+                        "config",
+                        "keys",
+                        "data",
+                        "outbox",
+                    )
+                    assert not Path(bind["source"]).exists()
+            if role == "setup":
+                assert service["restart"] == "no" and service["network_mode"] == "none"
+                assert set(service["cap_add"]) == {"CHOWN", "SETGID", "SETUID"}
+                assert service["environment"]["MAIN"] == (
+                    str(parent / "main") if secondary else "./demo/main"
+                )
+                continue
+            assert service["user"] == "1026:100" and not service.get("cap_add")
+            assert service["depends_on"]["setup"]["condition"] == "service_completed_successfully"
+            if role == "notify":
+                assert set(mounts) == {"/config/telegram", "/run/secrets/telegram", "/outbox"}
+            else:
+                assert mounts["/config/meta"]["read_only"]
+                assert mounts["/run/secrets/jobs"]["read_only"]
+            if role == "scanner":
+                assert "/run/secrets/telegram" not in mounts and "/config/ui" not in mounts
+        print("PASS fresh project PDC without host.py · Secondary", secondary)
+
+
+direct(False)
+direct(True)

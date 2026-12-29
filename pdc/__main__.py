@@ -16,6 +16,10 @@ def validate(role):
     if not os.getuid() or not os.getgid():
         raise ValueError("Keine Root-Kennung zulässig.")
     mounts = {l.split()[4] for l in Path("/proc/self/mountinfo").read_text().splitlines()}
+    if C.vault.gui():
+        from . import bootstrap
+
+        bootstrap.verify_runtime(cfg, role)
     required = {str(C.PHOTOS / n) for n in cfg["roots"]}
     if cfg["quarantine"] and role in ("writer", "web"):
         required.add(str(C.QUARANTINE))
@@ -40,7 +44,7 @@ def report_writer(c, cfg):
     from . import writer
 
     mode = "manual" if os.environ.get("MAIN_RO") == "true" else "auto"
-    epoch = os.environ["EPOCH"]
+    epoch = cfg["epoch"] if C.vault.gui() else os.environ["EPOCH"]
     if not re.fullmatch("[a-f0-9]{32}", epoch):
         raise ValueError("EPOCH ungültig.")
     if mode == "auto" and C.setting(c, "mode_signature") != C.sign(
@@ -196,11 +200,21 @@ def main():
         format="%(asctime)s [PDC " + __version__ + "] [" + role + "] %(levelname)s · %(message)s",
     )
     C.LOG.info("START · Rechte und Dienste prüfen")
+    if role == "setup":
+        from . import bootstrap
+
+        bootstrap.run()
+        return
     if os.getuid() == 0 or os.getgid() == 0:
         raise ValueError("PUID und PGID prüfen.")
     if role == "notify":
         from . import notify
 
+        if C.vault.gui():
+            C.vault.private_dir(C.OUTBOX)
+            C.vault.private_dir(C.vault.home() / "telegram")
+            if len(C.vault.read(C.vault.key_file("telegram"))) != 32:
+                raise ValueError("Telegram-Schlüssel prüfen.")
         C.LOG.info("BEREIT · Nur freigegebene Telegram-Ereignisse")
         notify.loop()
         return
@@ -241,6 +255,12 @@ if __name__ == "__main__":
         C.LOG.error(
             "STARTFEHLER · %s · %s",
             type(e).__name__,
-            str(e) if isinstance(e, ValueError) else "Konfiguration und Berechtigungen prüfen.",
+            str(e)
+            if isinstance(e, ValueError)
+            else (
+                "PDC-Projektordner, PUID/PGID und private Zugriffsrechte prüfen."
+                if sys.argv[1:2] == ["setup"]
+                else "Konfiguration und Berechtigungen prüfen."
+            ),
         )
         sys.exit(1)

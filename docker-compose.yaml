@@ -1,72 +1,123 @@
-# Von scripts/host.py erzeugt. Kritische Pfade stehen in der einzigen .env.
-x-service: &base
-  image: ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1
+# PDC · Docker Compose V2. Nur .env anpassen. Kein Build und kein Host-Skript.
+x-image: &image ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.2
+x-web: &web
+  WEB_BIND_IP: "${WEB_BIND_IP:-127.0.0.1}"
+  WEB_PORT: "${WEB_PORT:-8096}"
+  FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+  HTTPS_REQUIRED: "${HTTPS_REQUIRED:-false}"
+x-base: &base
+  image: *image
   pull_policy: missing
-  user: "${PUID:?}:${PGID:?}"
-  restart: unless-stopped
-  logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
   init: true
   read_only: true
   tmpfs: ["/tmp:rw,noexec,nosuid,size=128m,mode=1777"]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   network_mode: none
+  logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
   mem_limit: 1g
-  pids_limit: 96
+x-service: &service
+  <<: *base
+  depends_on: {setup: {condition: service_completed_successfully}}
+  user: "${PUID:-1026}:${PGID:-100}"
+  restart: unless-stopped
+x-health: &health
+  interval: 30s
+  timeout: 10s
+  retries: 4
+  start_period: 45s
+
 services:
-  web:
+  setup:
     <<: *base
+    command: [setup]
+    restart: "no"
+    user: "0:0"
+    cap_add: [CHOWN, SETGID, SETUID]
+    environment:
+      <<: *web
+      PUID: "${PUID:-1026}"
+      PGID: "${PGID:-100}"
+      MAIN: "${MAIN:-./demo/main}"
+      SECONDARY_1: "${SECONDARY_1:-}"
+      SECONDARY_RO: "${SECONDARY_RO:-false}"
+      QUARANTINE: "${QUARANTINE:-}"
+      TARGET: "${TARGET:-}"
+      MAIN_RO: "${MAIN_RO:-true}"
+      PDC_NETWORK: "${PDC_NETWORK:-bridge}"
+      SCAN_RAM: "${SCAN_RAM:-4g}"
+      PDC_GUI: "1"
+    volumes:
+      - &data ./data:/data
+      - &outbox ./outbox:/outbox
+      - ./config/meta:/config/meta
+      - &ui ./config/ui:/config/ui
+      - &switch ./config/switch:/config/switch
+      - &telegram ./config/telegram:/config/telegram
+      - ./keys/jobs:/run/secrets/jobs
+      - ./keys/switch:/run/secrets/switch
+      - ./keys/telegram:/run/secrets/telegram
+      - &main {type: bind, source: "${MAIN:-./demo/main}", target: /libraries/main, read_only: true, bind: {create_host_path: false}}
+      - &second {type: bind, source: "${SECONDARY_1:-./demo/leer}", target: /libraries/s1, read_only: true, bind: {create_host_path: false}}
+      - &quarantine {type: bind, source: "${QUARANTINE:-./demo/leer}", target: /quarantine, read_only: true, bind: {create_host_path: false}}
+      - &target {type: bind, source: "${TARGET:-./demo/leer}", target: /delivery, read_only: true, bind: {create_host_path: false}}
+  web:
+    <<: *service
     command: [web]
     network_mode: "${PDC_NETWORK:-bridge}"
-    ports: ["${WEB_BIND_IP:?}:${WEB_PORT:?}:8080"]
-    environment:
-      WEB_PORT: "${WEB_PORT:?}"
-      WEB_BIND_IP: "${WEB_BIND_IP:?}"
-      FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
-      HTTPS_REQUIRED: "${HTTPS_REQUIRED:-false}"
-    healthcheck: {test: ["CMD", "python", "-m", "pdc", "health", "web"], interval: 30s, timeout: 10s, retries: 4, start_period: 45s}
+    ports: ["${WEB_BIND_IP:-127.0.0.1}:${WEB_PORT:-8096}:8080"]
+    environment: {<<: *web, PDC_GUI: "1"}
+    healthcheck: {<<: *health, test: ["CMD", "python", "-m", "pdc", "health", "web"]}
     volumes:
-      - &v1 {type: bind, source: "./data", target: /data, read_only: false, bind: {create_host_path: false}}
-      - &v2 {type: bind, source: "./config/layout.json", target: /config/layout.json, read_only: true, bind: {create_host_path: false}}
-      - &v3 {type: bind, source: "./config/switch", target: /config/switch, read_only: false, bind: {create_host_path: false}}
-      - &v4 {type: bind, source: "./keys/pdc_jobs", target: /run/secrets/pdc_jobs, read_only: true, bind: {create_host_path: false}}
-      - &v5 {type: bind, source: "${MAIN:?}", target: /libraries/main, read_only: true, bind: {create_host_path: false}}
-      - &v6 {type: bind, source: "./config/ui", target: /config/ui, read_only: false, bind: {create_host_path: false}}
-      - &v7 {type: bind, source: "./keys/pdc_switch", target: /run/secrets/pdc_switch, read_only: true, bind: {create_host_path: false}}
-      - &v8 {type: bind, source: "./config/telegram", target: /config/telegram, read_only: false, bind: {create_host_path: false}}
-      - &v9 {type: bind, source: "./keys/pdc_telegram", target: /run/secrets/pdc_telegram, read_only: true, bind: {create_host_path: false}}
+      - *data
+      - &meta ./config/meta:/config/meta:ro
+      - *ui
+      - *switch
+      - *telegram
+      - &jobs ./keys/jobs:/run/secrets/jobs:ro
+      - ./keys/switch:/run/secrets/switch:ro
+      - &tgkey ./keys/telegram:/run/secrets/telegram:ro
+      - *main
+      - *second
+      - *quarantine
   scanner:
-    <<: *base
+    <<: *service
     command: [scanner]
+    environment: {PDC_GUI: "1"}
     mem_limit: "${SCAN_RAM:-4g}"
     stop_grace_period: 90s
-    healthcheck: {test: ["CMD", "python", "-m", "pdc", "health", "scanner"], interval: 30s, timeout: 10s, retries: 4, start_period: 45s}
+    healthcheck: {<<: *health, test: ["CMD", "python", "-m", "pdc", "health", "scanner"]}
     volumes:
-      - *v1
-      - *v2
-      - &v10 {type: bind, source: "./config/switch", target: /config/switch, read_only: true, bind: {create_host_path: false}}
-      - *v4
-      - *v5
-      - &v11 {type: bind, source: "./outbox", target: /outbox, read_only: false, bind: {create_host_path: false}}
+      - *data
+      - *outbox
+      - *meta
+      - &readonlyswitch ./config/switch:/config/switch:ro
+      - *jobs
+      - *main
+      - *second
   writer:
-    <<: *base
+    <<: *service
     command: [writer]
+    environment: {MAIN_RO: "${MAIN_RO:-true}", PDC_GUI: "1"}
     stop_grace_period: 90s
-    environment: {MAIN_RO: "${MAIN_RO:?}", EPOCH: "${EPOCH:?}"}
-    healthcheck: {test: ["CMD", "python", "-m", "pdc", "health", "writer"], interval: 30s, timeout: 10s, retries: 4, start_period: 45s}
+    healthcheck: {<<: *health, test: ["CMD", "python", "-m", "pdc", "health", "writer"]}
     volumes:
-      - *v1
-      - *v2
-      - *v10
-      - *v4
-      - &v12 {type: bind, source: "${MAIN:?}", target: /libraries/main, read_only: "${MAIN_RO:?}", bind: {create_host_path: false}}
-      - *v11
+      - *data
+      - *outbox
+      - *meta
+      - *readonlyswitch
+      - *jobs
+      - {<<: *main, read_only: "${MAIN_RO:-true}"}
+      - {<<: *second, read_only: "${SECONDARY_RO:-false}"}
+      - {<<: *quarantine, read_only: false}
+      - {<<: *target, read_only: false}
   notify:
-    <<: *base
+    <<: *service
     command: [notify]
+    environment: {PDC_GUI: "1"}
     network_mode: bridge
-    healthcheck: {test: ["CMD", "python", "-m", "pdc", "health", "notify"], interval: 30s, timeout: 10s, retries: 4, start_period: 45s}
+    healthcheck: {<<: *health, test: ["CMD", "python", "-m", "pdc", "health", "notify"]}
     volumes:
-      - &v13 {type: bind, source: "./config/telegram", target: /config/telegram, read_only: true, bind: {create_host_path: false}}
-      - *v9
-      - *v11
+      - *outbox
+      - ./config/telegram:/config/telegram:ro
+      - *tgkey

@@ -193,7 +193,9 @@ def heartbeat(role):
     (DATA / f"heartbeat-{role}").touch()
 
 
-LAYOUT = Path(os.getenv("PDC_LAYOUT", "/config/layout.json"))
+LAYOUT = Path(
+    os.getenv("PDC_LAYOUT", "/config/meta/layout.json" if vault.gui() else "/config/layout.json")
+)
 TARGET = Path(os.getenv("PDC_TARGET", "/delivery"))
 OUTBOX = Path(os.getenv("OUTBOX_ROOT", "/outbox"))
 MOVIES = {".mov", ".m4v", ".mp4", ".webm", ".avi", ".mkv", ".mpg", ".mpeg", ".mts", ".3gp"}
@@ -299,9 +301,7 @@ def fingerprint(x):
 
 
 def sign(value, key="jobs"):
-    return hmac.digest(
-        vault.read(vault.keys() / ("pdc_" + key)), canonical(value).encode(), "sha256"
-    ).hex()
+    return hmac.digest(vault.read(vault.key_file(key)), canonical(value).encode(), "sha256").hex()
 
 
 def init_db():

@@ -18,7 +18,7 @@ Du entscheidest eigenverantwortlich über Installation, Konfiguration, Zugriffsr
 
 Bei Weitergabe des PDC-Quellcodes müssen Urhebervermerk, Lizenzbedingungen und Haftungsausschluss erhalten bleiben. Bei Weitergabe in Binärform gehören sie in die Dokumentation oder sonstige mitgelieferte Materialien. Das Dockerfile kopiert die [PDC-Lizenz](../LICENSE) ins Image. Die Namen der Rechteinhaber und Mitwirkenden dürfen nur mit deren vorheriger ausdrücklicher schriftlicher Erlaubnis zur Empfehlung oder Bewerbung abgeleiteter Produkte verwendet werden.
 
-### Lizenzübersicht für PDC 2.0.0-rc.1
+### Lizenzübersicht für PDC 2.0.0-rc.2
 
 | Bestandteil | Lizenzangaben und Hinweise |
 |---|---|
@@ -30,7 +30,7 @@ Bei Weitergabe des PDC-Quellcodes müssen Urhebervermerk, Lizenzbedingungen und 
 | [pillow-heif 1.9.0](https://pypi.org/project/pillow-heif/1.9.0/) | Quellcode unter BSD-3-Clause. Binärpaket laut Anbieter unter GPLv2. |
 | [libheif 1.23.7, libde265 1.1.3 und x265 4.3](https://github.com/bigcat88/pillow_heif/blob/master/LICENSES_bundled.txt) | libheif und libde265 unter LGPLv3, x265 unter GPLv2. Quelle im Linux-Paket von pillow-heif 1.9.0 ist `LICENSES_bundled.txt`. |
 | [Gunicorn 27.0.1](https://pypi.org/project/gunicorn/27.0.1/) | MIT |
-| [cryptography 52.0.0-rc.1](https://pypi.org/project/cryptography/52.0.0-rc.1/) | Wahlweise Apache-2.0 oder BSD-3-Clause |
+| [cryptography 51.0.1](https://pypi.org/project/cryptography/51.0.1/) | Wahlweise Apache-2.0 oder BSD-3-Clause |
 | [cffi 2.1.1](https://pypi.org/project/cffi/2.1.1/) | MIT-0 |
 | [pycparser 3.12](https://pypi.org/project/pycparser/3.12/) | BSD-3-Clause |
 | [MobileNetV2-12](https://huggingface.co/onnxmodelzoo/mobilenetv2-12) | [Apache-2.0](../models/LICENSE) laut ONNX Model Zoo |

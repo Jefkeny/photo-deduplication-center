@@ -1,5 +1,11 @@
 # Sicherheit, Dateigruppen und Grenzen
 
+## Ersteinrichtung im Container Manager
+
+Nur der Einrichtungsdienst startet mit UID 0. Er hat kein Netzwerk, kein Docker-Socket und ausschließlich lesende Medienpfade. Seine zusätzlichen Linux-Rechte beschränken sich auf CHOWN, SETGID und SETUID. Er prüft die Einbindungen, richtet leere Docker-Verzeichnisse ein und legt vor der Einrichtung von Schlüsseln, Datenbank und Konto seine Root-Rechte ab. Lege das Projekt in einem privaten, vertrauenswürdigen Verzeichnis ohne Verknüpfungen ab. Prüfe DSM-ACLs separat. Der einmalige Code liegt während der Ersteinrichtung in `config/ui/Einrichtungscode.txt`. Nach der Kontoeinrichtung ist er ungültig.
+
+Container Manager und Host-Skript sind getrennte Verfahren. Das Projekt ohne SSH prüft den signierten Auftrag beim erneuten Erstellen mit der passenden Einstellung von MAIN_RO. In der Host-Variante führt das Host-Skript den Wechsel durch.
+
 ## Was verändert werden darf
 
 - **Manuell** lässt den Main-Mount bei Web, Scanner und Writer schreibgeschützt. Löschungen in der Hauptbibliothek erledigst du selbst außerhalb von PDC. Ein separat eingebundenes Ziel unter Main ist zum Hinzufügen neuer Dateien aus Secondary vorgesehen. Dort wird keine vorhandene Aufnahme ersetzt.

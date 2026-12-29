@@ -8,6 +8,8 @@ on:
       - ".dockerignore"
       - "requirements.txt"
       - "docker-compose.yaml"
+      - ".env.example"
+      - "demo/**"
       - "pdc/**"
       - "models/**"
       - "scripts/**"
@@ -61,7 +63,9 @@ jobs:
             --label "org.opencontainers.image.version=$VERSION" \
             --tag "$IMAGE:$VERSION" .
           test "$(docker image inspect --format '{{.Architecture}}' "$IMAGE:$VERSION")" = '${{ matrix.arch }}'
-      - name: Start all four services with disposable directories
+      - name: Start without SSH, set up in the browser and verify restart
+        run: bash tests/gui_containers.sh
+      - name: Test the optional host-managed configuration
         run: bash tests/containers.sh
       - name: Push tested platform
         env:
@@ -108,6 +112,7 @@ jobs:
           if docker pull "$ref"; then
             echo "Anonymous pull verified for $ref" | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::Anonymous pull unavailable. Check package visibility in GitHub Packages."
+            echo "::error::Anonymous pull unavailable. Check package visibility in GitHub Packages."
             echo "Authenticated pull passed. Anonymous pull unavailable." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi

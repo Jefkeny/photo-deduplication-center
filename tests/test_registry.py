@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from support import H
 
-RELEASE = "ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1"
+RELEASE = "ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.2"
 TEMPLATE = """PUID=1026
 PGID=100
 WEB_BIND_IP=127.0.0.1
@@ -76,3 +76,7 @@ class Registry(unittest.TestCase):
         self.assertFalse(H.verified_compose(cfg, old + b"\nextra: unreviewed\n"))
         cfg["startup"]["PDC_IMAGE"] = RELEASE
         self.assertFalse(H.verified_compose(cfg, old))
+        cfg["startup"]["PDC_IMAGE"] = H.PREVIOUS
+        previous = new.replace(RELEASE.encode(), H.PREVIOUS.encode())
+        self.assertTrue(H.verified_compose(cfg, previous))
+        self.assertFalse(H.verified_compose(cfg, previous + b"\nextra: unreviewed\n"))

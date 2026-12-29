@@ -1,6 +1,6 @@
-# Photo Deduplication Center · 2.0.0-rc.1
+# Photo Deduplication Center · 2.0.0-rc.2
 
-PDC vergleicht deine Fotobibliotheken auf dem eigenen Server. Alle vier Dienste nutzen das gemeinsame Image aus der GitHub Container Registry. **2.0.0-rc.1 ist eine Abnahmeversion.** Starte in einem eigenen Ordner mit Testkopien. Die Freigabe für eine produktive Synology-Photos-Bibliothek steht aus.
+PDC vergleicht deine Fotobibliotheken auf dem eigenen Server. Einrichtungsdienst und vier laufende Dienste nutzen das gemeinsame Image aus der GitHub Container Registry. **2.0.0-rc.2 ist eine Abnahmeversion.** Starte in einem eigenen Ordner mit Testkopien. Die Freigabe für eine produktive Synology-Photos-Bibliothek steht aus.
 
 [Image und Download prüfen](docs/REGISTRY.md) · [GitHub Actions](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml) · [GitHub Packages](https://github.com/users/Jefkeny/packages/container/package/photo-deduplication-center)
 
@@ -24,18 +24,16 @@ PDC vergleicht alle eingebundenen Bibliotheken lokal. Die Übersicht zeigt ident
 
 Zu einer Aufnahme gehörende Dateien werden gemeinsam behandelt. Neben JPEG und PNG kann PDC unter anderem lesbare HEIC-Bilder vergleichen. Für Kamera-RAW und Videos gibt es einen Dateivergleich. Die [Formatgrenzen](docs/SICHERHEIT.md) sind für Live Photos und externe Kataloge besonders wichtig.
 
-## Installation mit Docker
+## Synology Container Manager · Installation ohne SSH
 
-Die [Compose-Datei](docker-compose.yaml) verwendet `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.1`. Auf dem Docker-Host ist kein lokaler Build nötig. Der [Veröffentlichungslauf](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52536958208) hat die Container für Linux AMD64 und ARM64 gestartet und den [Download ohne Anmeldung](docs/REGISTRY.md) geprüft.
+1. Entpacke die [Projektdateien](https://github.com/Jefkeny/photo-deduplication-center/archive/refs/heads/main.zip) in einen neuen, geschützten Ordner. Wähle die Ebene, in der `docker-compose.yaml` und `demo` liegen.
+2. Speichere `.env.example` als `.env`, sofern diese Datei noch fehlt. Trage unter `WEB_BIND_IP` die lokale NAS-Adresse ein. Prüfe Port und Dienstkonto. Mit `MAIN=./demo/main` bleibt die echte Fotobibliothek getrennt.
+3. Erstelle im Container Manager ein Projekt mit der vorhandenen [docker-compose.yaml](docker-compose.yaml). PDC lädt `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.2`. Der Dienst `setup` legt die geschützte Einrichtung an und endet regulär mit Code 0.
+4. Öffne in der File Station `config/ui/Einrichtungscode.txt`. Rufe PDC an der gewählten Adresse auf und lege mit dem einmaligen Code dein Konto an.
 
-1. Entpacke das [Projekt als ZIP](https://github.com/Jefkeny/photo-deduplication-center/archive/refs/heads/main.zip) in ein neues Verzeichnis. Lege daneben die Fototestordner an.
-2. Kopiere `.env.example` einmalig nach `.env`. Prüfe Dienstkonto, LAN-Adresse, freien Port und die Fotopfade. Ändere weder `EPOCH` noch `MAIN_RO` von Hand.
-3. Befolge die [Anleitung für Synology und Linux](docs/README.md). Der erste Start erfolgt im Projektordner mit `sudo python3 -I scripts/host.py setup`. Der Assistent lädt das Image, erstellt geschützte Schlüssel und Ordner und startet das Projekt.
-4. Öffne PDC im Browser. Gib den einmaligen Einrichtungscode ein. Lege dein Konto an und prüfe die Bibliotheken. Für Telegram sind beide Angaben freiwillig.
+[Schritt für Schritt, eigene Testordner und Fehlerhilfe](docs/README.md) · [Prüfung der Veröffentlichung](docs/REGISTRY.md)
 
-Nur eine `.env` und eine `docker-compose.yaml` gehören zum Projekt. Die tatsächlich benötigten Einbindungen werden daraus erzeugt. Eine zusätzliche Staging-Datei, ein zweites Projekt und ein separater Outbox-Pfad entfallen. Für den Wechsel der Rechte von Main bleibt ein Host-Schritt erforderlich. Diesen kann der DSM-Aufgabenplaner übernehmen.
-
-Für eine vorhandene RC-Installation beachte den [Umstieg vom lokalen Image](docs/REGISTRY.md).
+Für die automatische Ersteinrichtung brauchst du weder ein Host-Skript noch eine lokale Python-Installation. Die Vorlage unterstützt Main und einen optionalen Importordner. Die [optionale Installation mit Host-Skript](docs/HOST.md) unterstützt mehrere Eingänge und den Aufgabenplaner. Die Verfahren haben verschiedene Ordnerstrukturen. Für eine neue Abnahme die bisherigen Daten getrennt sichern.
 
 ## Unterlagen
 

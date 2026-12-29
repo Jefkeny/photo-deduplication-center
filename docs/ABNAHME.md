@@ -1,4 +1,4 @@
-# Persönliche Abnahme · PDC 2.0.0-rc.1
+# Persönliche Abnahme · PDC 2.0.0-rc.2
 
 **Nur mit einem neuen Testbestand.** Die folgenden Schritte sind ein Prüfplan auf dem Zielgerät. Noch kein Schritt gilt dort als bestanden. Notiere Datum, DSM- und Container-Manager-Version, CPU-Architektur, verfügbaren Speicher, Status und Nachweis. Vergleiche bei Dateiaktionen die SHA-256-Werte aller Bestandteile vorher und nachher. Bei Abweichungen sofort pausieren.
 
@@ -13,8 +13,8 @@
 
 | ID | Schritt | Erwartung | Status auf dem Zielgerät |
 |---|---|---|---|
-| A01 | Die Vorlage mit einem eigenen Testport installieren | GHCR-Download ohne lokalen Build, ein Docker-Projekt, vier Dienste, keine fehlende Outbox-Variable. Web und Scanner sehen Main und Secondary nur lesend. Writer sieht Main nur lesend und nur das Ziel separat schreibbar. | UNVERIFIED |
-| A02 | Browser privat öffnen, Code eingeben und Konto anlegen | Kein Pfad vor dem richtigen Code. Danach eigene PDC-Anmeldung. Keine Bildvorschau ohne Sitzung. | UNVERIFIED |
+| A01 | Die Vorlage mit einem eigenen Testport installieren | GHCR-Download ohne lokalen Build, ein Docker-Projekt, einmalig `setup` mit Exit-Code 0, vier laufende Dienste, keine fehlende Outbox-Variable. Web und Scanner sehen Main und Secondary nur lesend. Writer sieht Main nur lesend und nur das Ziel separat schreibbar. | UNVERIFIED |
+| A02 | Browser privat öffnen, Code aus `config/ui/Einrichtungscode.txt` eingeben und Konto anlegen | Kein Pfad vor dem richtigen Code. Danach eigene PDC-Anmeldung. Keine Bildvorschau ohne Sitzung. | UNVERIFIED |
 | A03 | Manuell scannen und wiederholen | Main-Paare und quellübergreifende Vergleiche sichtbar. Kein Main-Foto verändert. Unveränderte Medien nutzen den Cache. | UNVERIFIED |
 | A04 | Vergleich groß öffnen, Zoom verändern und Smartphone prüfen | Grün und Rot mit Beschriftung. Am Desktop nebeneinander, auf schmalem Display untereinander. | UNVERIFIED |
 | A05 | Simulation aktivieren und exakte Secondary-Automatik einschalten | Vor Freigabe bleibt A am Ort. Nach Bestätigung verschwindet nur die passende Secondary-Kopie in die Quarantäne. Beide Main-Kopien bleiben. | UNVERIFIED |

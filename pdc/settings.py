@@ -118,7 +118,11 @@ def welcome(csrf):
         + inp(
             "code",
             "Einrichtungscode",
-            "Der Code steht in der einmaligen Ausgabe von host.py setup.",
+            (
+                "Öffne in der File Station deinen Projektordner und dann config → ui → Einrichtungscode.txt. Kopiere nur den Code."
+                if V.gui()
+                else "Der Code steht in der einmaligen Ausgabe von host.py setup."
+            ),
             kind="password",
             extra='required autocomplete="off"',
         )
@@ -156,10 +160,12 @@ def setup(csrf, code):
             text += pick(
                 "auto_" + lib,
                 lib + " · Exakte Kopien von Main automatisch in Quarantäne verschieben",
-                not G.catalog_path(r["path"]),
+                not (r.get("external") or G.catalog_path(r["path"])),
             )
             text += pick(
-                "lock_" + lib, lib + " · Extern verwaltet, nur lesen", G.catalog_path(r["path"])
+                "lock_" + lib,
+                lib + " · Extern verwaltet, nur lesen",
+                bool(r.get("external") or G.catalog_path(r["path"])),
             )
     text += pick("confirm", "Ich habe die Pfade geprüft und eine unabhängige Sicherung.", False)
     text += (
@@ -185,7 +191,11 @@ def page(c, csrf):
         + "</strong>"
         + root_table(cfg)
     )
-    a += "<p>Nur der Writer darf nach einer Freigabe in das Importziel schreiben. Web und Scanner bleiben schreibgeschützt. Für neue Einbindungen die Pfade auf dem Host in der .env anpassen und reconfigure ausführen.</p>"
+    a += "<p>Nur der Writer darf nach einer Freigabe in das Importziel schreiben. Web und Scanner bleiben schreibgeschützt.</p>"
+    if V.gui():
+        a += "<p>Die Ordner sind an dieses Projekt gebunden. Für einen anderen Testbestand einen neuen, getrennten Projektordner verwenden.</p>"
+    else:
+        a += "<p>Für neue Einbindungen die Pfade auf dem Host in der .env anpassen und reconfigure ausführen.</p>"
     host_labels = {
         "PUID": "Nummer des Dienstbenutzers",
         "PGID": "Nummer seiner Gruppe",
@@ -212,30 +222,39 @@ def page(c, csrf):
         )
         + "</dl></details>"
     )
-    a += "<details><summary>Ordneränderung vorbereiten</summary>" + start(csrf, "paths")
-    for n, r in cfg["roots"].items():
-        key = "MAIN" if n == "main" else "SECONDARY_" + n[1:]
+    if V.gui():
+        a += "</section>"
+    else:
+        a += "<details><summary>Ordneränderung vorbereiten</summary>" + start(csrf, "paths")
+        for n, r in cfg["roots"].items():
+            key = "MAIN" if n == "main" else "SECONDARY_" + n[1:]
+            a += inp(
+                key,
+                key,
+                "Pflichtfeld. Bestehende Bibliotheken nur nach überprüftem Umzug ändern.",
+                r["path"],
+                extra="required",
+            )
+        nxt = max([int(k[1:]) for k in cfg["roots"] if k != "main"] + [0]) + 1
         a += inp(
-            key,
-            key,
-            "Pflichtfeld. Bestehende Bibliotheken nur nach überprüftem Umzug ändern.",
-            r["path"],
-            extra="required",
+            "SECONDARY_" + str(nxt),
+            "Weiterer Secondary-Ordner",
+            "Optional. Für zusätzliche Quellen in der .env fortlaufend nummerieren.",
         )
-    nxt = max([int(k[1:]) for k in cfg["roots"] if k != "main"] + [0]) + 1
-    a += inp(
-        "SECONDARY_" + str(nxt),
-        "Weiterer Secondary-Ordner",
-        "Optional. Für zusätzliche Quellen in der .env fortlaufend nummerieren.",
-    )
-    for field, label, ref in [
-        ("QUARANTINE", "Quarantäne", "quarantine"),
-        ("TARGET", "Ziel in Main", "delivery"),
-    ]:
-        a += inp(field, label, "Separater, absoluter Hostpfad.", (cfg[ref] or {}).get("path", ""))
-    a += "<button>Pfadliste zur Prüfung herunterladen</button></form></details></section>"
+        for field, label, ref in [
+            ("QUARANTINE", "Quarantäne", "quarantine"),
+            ("TARGET", "Ziel in Main", "delivery"),
+        ]:
+            a += inp(
+                field, label, "Separater, absoluter Hostpfad.", (cfg[ref] or {}).get("path", "")
+            )
+        a += "<button>Pfadliste zur Prüfung herunterladen</button></form></details></section>"
     a += "<section><h2>Betriebsart von Main</h2>"
-    if C.mode_pending():
+    if V.gui():
+        a += "<p>Für einen Wechsel zuerst hier bestätigen. Danach innerhalb von 30 Minuten das Projekt stoppen, MAIN_RO in der .env auf false für Automatisch oder true für Manuell setzen und das Projekt im Container Manager neu erstellen. Ein einfacher Neustart übernimmt keine neuen Einbindungen.</p>"
+        if C.mode_pending():
+            a += '<p class="warn">Wechsel ausstehend. Dateiaktionen sind gesperrt. Zum Abbrechen eines abgelaufenen Wechsels auf Automatisch zuerst Manuell bestätigen und mit MAIN_RO=true neu erstellen.</p>'
+    elif C.mode_pending():
         a += '<p class="warn">Moduswechsel ausstehend. Dateiaktionen sind blockiert. Aufgabenplaner abwarten oder den Host-Auftrag manuell anwenden.</p>'
     if not live:
         a += '<div class="danger"><h2>ACHTUNG, AUF EIGENE GEFAHR</h2><p>PDC durchsucht Main automatisch. Nach deiner Auswahl des Originals verschiebt PDC die übrigen freigegebenen Kopien in die Quarantäne. Automatisch freigegebene Secondary-Kopien können ohne Einzelbestätigung verschoben werden. Fehler können Datenverlust oder defekte Alben und Verknüpfungen verursachen.</p></div>'
@@ -244,7 +263,11 @@ def page(c, csrf):
         "Gewünschter Modus",
         {"manual": "Manuell", "auto": "Automatisch"},
         "Automatisch" if live else "Manuell",
-        "Eine Änderung erstellt nur den Writer auf dem Host neu. Die Rückkehr zu Manuell sperrt Main sofort in PDC.",
+        (
+            "Nur mit separater Quarantäne und bestätigter Änderung in der .env."
+            if V.gui()
+            else "Eine Änderung erstellt nur den Writer auf dem Host neu. Die Rückkehr zu Manuell sperrt Main sofort in PDC."
+        ),
     )
     a += (
         password()
@@ -387,11 +410,23 @@ def initial(c, f):
     V.save("ui", rec)
     C.set_setting(c, "setup", 1)
     C.event(c, "Einrichtung bestätigt · Main manuell")
+    if V.gui():
+        # Commit before invalidating the one-time file. A successful account blocks setup.
+        c.commit()
+        try:
+            V.put(
+                V.home() / "ui/Einrichtungscode.txt",
+                b"Einrichtung abgeschlossen. Code ungueltig.\n",
+            )
+        except OSError:
+            C.LOG.warning("Einrichtung abgeschlossen. Verbrauchte Codedatei nicht aktualisiert.")
 
 
 def rules(cfg, p, f):
     p["readonly"] = [
-        k for k, r in cfg["roots"].items() if f.get("lock_" + k) or G.catalog_path(r["path"])
+        k
+        for k, r in cfg["roots"].items()
+        if f.get("lock_" + k) or r.get("external") or G.catalog_path(r["path"])
     ]
     p["secondary"] = [
         k for k in cfg["roots"] if k != "main" and k not in p["readonly"] and f.get("auto_" + k)
@@ -464,6 +499,11 @@ def change(c, f):
     mode = f.get("mode")
     need(mode in ("manual", "auto"), "Ungültige Betriebsart.")
     if mode == "auto":
+        if V.gui() and C.mode_pending() and not C.setting(c, "verified"):
+            need(
+                False,
+                "Wechsel zuerst mit Manuell abbrechen und das Projekt mit MAIN_RO=true neu erstellen.",
+            )
         need(
             C.setting(c, "verified") and C.setting(c, "reconcile") == "0",
             "Erst vollständigen Abgleich abwarten.",

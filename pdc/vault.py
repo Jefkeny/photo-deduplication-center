@@ -27,6 +27,14 @@ def keys():
     return Path(os.environ.get("PDC_KEY_ROOT", "/run/secrets"))
 
 
+def gui():
+    return os.environ.get("PDC_GUI") == "1"
+
+
+def key_file(role):
+    return (keys() / role if gui() else keys()) / ("pdc_" + role)
+
+
 def private_dir(p):
     s = p.lstat()
     if not stat.S_ISDIR(s.st_mode) or s.st_mode & 0o077 or s.st_uid != os.getuid():
@@ -134,7 +142,7 @@ def _aad(role):
 def _cipher(role):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    return AESGCM(read(keys() / ("pdc_" + role)))
+    return AESGCM(read(key_file(role)))
 
 
 def protect(role, obj):

@@ -1,4 +1,11 @@
-# Prüfprotokoll · PDC 2.0.0-rc.1
+# Prüfprotokoll · PDC 2.0.0-rc.2
+
+**Abnahme auf einem physischen Synology-NAS offen.** Getestet wird die Einrichtung mit einem leeren Projektverzeichnis, relativen Pfaden und einem zweiten Aufbau mit absoluten Pfaden. Die lokalen Tests umfassen 45 Python-Tests und die Auswertung der Compose-Datei mit 2.20.1 und 2.40.3. Für die Containerstarts und die Registrierung gelten die [Ergebnisse der jeweiligen GitHub-Aktion](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml).
+
+## Frühere Messungen · 2.0.0-rc.1
+
+Die folgenden Angaben dokumentieren den vorherigen Stand mit Host-Skript. Sie sind kein Nachweis für die automatische Einrichtung.
+
 
 **Stand 29.12.2026. Ergebnis für den Produktivbetrieb auf der NAS bleibt UNVERIFIED.** Das Paket ist für die eigene Abnahme mit Testkopien vorgesehen. Die lokale Prüfung verwendet eine getrennte Testumgebung. Die Ergebnisse von GitHub Actions sind [separat einsehbar](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml). Grundlage war der lokale PDC-Stand 1.0.1, entsprechend dem hier vorliegenden Git-Stand 13976c3. Die Abnahmefassung wird separat eingerichtet.
 

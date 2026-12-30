@@ -1,6 +1,19 @@
 # Prüfprotokoll · PDC 2.0.0-rc.4
 
-Die [neuen Abnahmeschritte](ABNAHME.md) prüfen den Wechsel aus der Demo, die Diagnose bei einem Startabbruch und das Verhalten von `notify`. Die [Docker-Prüfung](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml) läuft bei der Veröffentlichung. Die physische Synology-Abnahme bleibt offen.
+## Bibliothekswechsel und Startdiagnose
+
+Der [getestete Stand 4f290bc](https://github.com/Jefkeny/photo-deduplication-center/commit/4f290bc2053e595661ab2ead1c3d2edc7a39897168a1cbe1fb193ca4346833a9) trennt Demo und eigene Ordner. Der [Docker-Test](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52670057155) nutzt temporäre Pfade und Testbilder. Die [Abnahme auf dem Zielgerät](ABNAHME.md) steht noch aus.
+
+| Prüfung | Ergebnis | Nachweis |
+|---|---|---|
+| Installation und Neustart | PASS auf Linux | [AMD64](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52670057155/job/162998889392) und [ARM64](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52670057155/job/162998888749) mit je 64 Python-Tests. Der [Containertest](../tests/gui_containers.sh) prüft Konto, private Ordner, Schreibschutz, HTTP und vier betriebsbereite Dienste. |
+| Wechsel nach abgebrochenem Start | PASS lokal | Eine Demo mit dem Originalcode von [RC2](https://github.com/Jefkeny/photo-deduplication-center/commit/e789f7c988bb0d72d631cab6f125118177c6ba8c1e0760bd9c5d09b7b1518f6d) und getrennt mit [RC3](https://github.com/Jefkeny/photo-deduplication-center/commit/7ee76849fa6ec4ffa0b5282f53a2eebc232b4010d5bf5f92b40b318d3af91636) eingerichtet. Der alte Code stoppte beim neuen Main mit „Bibliothek geändert“. RC4 übernahm dieselbe Installation danach ohne Zurücksetzen. Das bisherige Passwort funktionierte und in der Vergleichsansicht erschien nur das neue Testpaar. Kontodatei, Schlüssel und Demo-Fotos blieben unverändert. |
+| RC3-Image auf RC4 mit Importquelle | PASS auf Linux | Der Containerlauf bezieht RC3 mit festem Digest. Nach dem Wechsel ist der frühere Index vorhanden. Der neue Index enthält ein exaktes Paar und keine Aufträge. Schutz von Main, Kontodaten, Schlüssel, Fotos, Datenbankprüfung und erneuter Start geprüft. [Weitere Prüfungen bei Unterbrechung und offenen Aufträgen](../tests/test_bootstrap.py). |
+| Fehlendes Importziel | PASS auf Linux | Bei leerem TARGET und gesetztem SECONDARY_1 endet der Dienst setup wie erwartet mit einem Fehler. Die Ursache steht im privaten Protokoll. Kein Folgedienst läuft nach dem Start aus dem gestoppten Zustand. Mit vollständigen Pfaden gelingt der Start. |
+| Meldungen und Benachrichtigungen | PASS auf Linux | [Fünf Dienstprotokolle](../pdc/diagnostics.py) mit Modus 600, einschließlich des Webprozesses. Nach dem Scanner-Stopp sperrt die Prüfung im Benachrichtigungsdienst den Versand. Kein Telegram-Versand mit echten Zugangsdaten getestet. |
+| Browser und Testpaket | PASS lokal | [Chromium-Prüfung](../tests/browser.cjs) mit zwei getrennten Browserkontexten, Doppelklick, Statusanzeige, Anmeldung und Fotovergleich. Entpacktes Testpaket mit Compose 2.20.1 und 2.40.3 aufgelöst. Die GitHub-Prüfung verwendet die allgemeine Vorlage. |
+| Image | PASS | [AMD64, ARM64 und Abruf ohne Anmeldung](https://github.com/Jefkeny/photo-deduplication-center/actions/runs/52670057155/job/163000162649) für `2.0.0-rc.4` mit Digest `sha256:052e1307fd5b0ffcf266d91a26f466b1e41bdc4cc51ee28c9228ceb882d8bb60`. Nur setup fordert im regulären Start das Image bei Bedarf an. Das globale Limit paralleler Downloads wurde nicht geändert. |
+| Physische NAS | UNVERIFIED | Die konkrete Fehlermeldung im früheren NAS-Lauf, die Anzeige im DSM-Protokoll, Dateirechte auf dem jeweiligen Volume und der Parallelbetrieb mit Synology Photos sind getrennt vor Ort zu prüfen. |
 
 ## Frühere Prüfung · PDC 2.0.0-rc.3
 

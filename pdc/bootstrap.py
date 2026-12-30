@@ -13,7 +13,7 @@ import secrets
 import stat
 from pathlib import Path
 
-from . import __version__
+from . import __version__, diagnostics
 from . import core as C
 from . import vault as V
 
@@ -32,9 +32,13 @@ START_FIELDS = (
 )
 
 
+class SetupError(ValueError):
+    """Operator-facing diagnostic with no secrets or filesystem values."""
+
+
 def need(ok, message):
     if not ok:
-        raise ValueError(message)
+        raise SetupError(message)
 
 
 def storage():
@@ -88,6 +92,7 @@ def bindings(rows):
         dev, root = rows[path]
         need(os.statvfs(path).f_flag & os.ST_RDONLY, "Setup braucht nur lesende Medienpfade.")
         val = os.environ.get(name, "")
+        val = val.rstrip("/") or val
         if not val or val == DEMO:
             suffix = "demo/main" if val == DEMO else "demo/leer"
             need(
@@ -113,6 +118,32 @@ def bindings(rows):
         active[name] = dev, root
 
 
+def archive_marker(fd, name):
+    """The source ZIP needs one zero-byte marker for each private Docker bind."""
+    if name != ".pdc-empty":
+        return False
+    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size == 0
+
+
+def uninitialized(path, *, allow_log=False):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for name in os.listdir(fd):
+            if archive_marker(fd, name):
+                continue
+            if (
+                allow_log
+                and name in ("setup.log", "setup.log.1")
+                and diagnostics.private_log(os.stat(name, dir_fd=fd, follow_symlinks=False))
+            ):
+                continue
+            return False
+        return True
+    finally:
+        os.close(fd)
+
+
 def secure_empty_bind(name, path, uid, gid):
     """File Station may extract an empty directory as 0755. Only restrict our own bind."""
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -121,7 +152,7 @@ def secure_empty_bind(name, path, uid, gid):
         need(
             (info.st_uid, info.st_gid) == (uid, gid)
             and stat.S_IMODE(info.st_mode) in (0o750, 0o755)
-            and not os.listdir(fd),
+            and all(archive_marker(fd, name) for name in os.listdir(fd)),
             name + " ist nicht leer oder hat abweichende Rechte. Besitzer und Modus 700 prüfen.",
         )
         os.fchmod(fd, 0o700)
@@ -143,7 +174,7 @@ def drop_privileges(uid, gid):
         need(stat.S_ISDIR(info.st_mode), "Kein Verzeichnis für " + name)
         if info.st_uid == 0:
             need(
-                not any(path.iterdir()),
+                uninitialized(path),
                 "Vorhandene Daten in " + name + " schützen. Sicherung prüfen.",
             )
             new.append(path)
@@ -158,6 +189,12 @@ def drop_privileges(uid, gid):
     for path in new:
         os.chmod(path, 0o700)
         os.chown(path, uid, gid, follow_symlinks=False)
+    become_user(uid, gid)
+    for name, path in extracted:
+        secure_empty_bind(name, path, uid, gid)
+
+
+def become_user(uid, gid):
     os.setgroups([])
     os.setgid(gid)
     os.setuid(uid)
@@ -165,8 +202,26 @@ def drop_privileges(uid, gid):
         os.getuid() == uid and os.getgid() == gid and not os.getgroups(),
         "Wechsel zum Dienstkonto fehlgeschlagen.",
     )
-    for name, path in extracted:
-        secure_empty_bind(name, path, uid, gid)
+
+
+def safe_error_directory(rows, uid, gid):
+    """Even a failed preflight may report to an existing, isolated private data bind."""
+    if C.DATA not in rows:
+        return False
+    dev, root = rows[C.DATA]
+    if root.name != "data" or root.parent == Path("/") or any(C.DATA in m.parents for m in rows):
+        return False
+    if rows.get(V.home() / "meta") != (dev, root.parent / "config/meta"):
+        return False
+    for p in (C.PHOTOS / "main", C.PHOTOS / "s1", C.QUARANTINE, C.TARGET):
+        if p not in rows or (rows[p][0] == dev and not separate(root, rows[p][1])):
+            return False
+    info = C.DATA.lstat()
+    return (
+        stat.S_ISDIR(info.st_mode)
+        and stat.S_IMODE(info.st_mode) == 0o700
+        and (info.st_uid, info.st_gid) == (uid, gid)
+    )
 
 
 def startup():
@@ -197,10 +252,14 @@ def startup():
 
 
 def paths():
-    main = os.environ["MAIN"]
-    secondary = os.environ.get("SECONDARY_1")
-    target = os.environ.get("TARGET")
-    quarantine = os.environ.get("QUARANTINE")
+    def source(name):
+        raw = os.environ.get(name, "")
+        return raw.rstrip("/") or raw
+
+    main = source("MAIN")
+    secondary = source("SECONDARY_1")
+    target = source("TARGET")
+    quarantine = source("QUARANTINE")
     need(main, "MAIN fehlt.")
     need(
         not secondary or (target and quarantine),
@@ -253,11 +312,22 @@ def paths():
             external = external or C.flag("SECONDARY_RO")
         if name in ("quarantine", "delivery"):
             need(not external, "Extern verwaltetes Ziel gesperrt.")
-        ident = C.root_id(path)
-        need(all(ident != r["id"] for r in found.values()), "Ordner doppelt eingebunden.")
-        need(os.access(path, os.R_OK | os.X_OK), "Leserechte für " + name + " prüfen.")
-        with os.scandir(path) as items:
-            next(items, None)
+        key = {
+            "main": "MAIN",
+            "s1": "SECONDARY_1",
+            "quarantine": "QUARANTINE",
+            "delivery": "TARGET",
+        }[name]
+        try:
+            ident = C.root_id(path)
+            need(all(ident != r["id"] for r in found.values()), "Ordner doppelt eingebunden.")
+            need(os.access(path, os.R_OK | os.X_OK), "Leserechte für " + key + " prüfen.")
+            with os.scandir(path) as items:
+                next(items, None)
+        except OSError as exc:
+            raise SetupError(
+                key + " nicht lesbar. Ordner, PUID, PGID und DSM-Rechte prüfen."
+            ) from exc
         found[name] = {"path": val, "id": ident, "external": external}
         seen.append(src)
     return {
@@ -281,7 +351,7 @@ def provision(sources, values):
     need(C.flag("MAIN_RO"), "Ersteinrichtung nur mit MAIN_RO=true.")
     for name, path in storage().items():
         need(
-            not any(path.iterdir()),
+            uninitialized(path, allow_log=name == "data"),
             "Unvollständige Einrichtung in "
             + name
             + ". Keine Daten ersetzt. Bestand und Sicherung prüfen.",
@@ -349,6 +419,121 @@ def approve_mode(cfg):
     os.replace(path, path.with_name("last.json"))
 
 
+def old_state(cfg):
+    """Verify account, keys and index before considering a changed bind mount."""
+    need(
+        cfg.get("deployment") == "compose" and cfg["key_hashes"] == key_hashes(),
+        "Schlüsselzuordnung prüfen. Keine Dateien ersetzt.",
+    )
+    account = (V.home() / "ui/settings.json").exists()
+    index = C.database(cfg)
+    if account:
+        V.account()
+        V.reveal("telegram")
+    else:
+        code = V.read(V.home() / "ui" / CODE).strip()
+        need(
+            hmac.compare_digest(hashlib.sha256(code).hexdigest(), cfg["bootstrap"]),
+            "Einrichtungscode fehlt oder passt nicht.",
+        )
+    need(not account or index.is_file(), "Bestehender Index fehlt. Sicherung prüfen.")
+    if os.path.lexists(index):
+        info = index.lstat()
+        need(
+            stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.getuid(),
+            "Dateityp oder Besitzer des Index prüfen.",
+        )
+        with C.db(index) as c:
+            need(
+                C.setting(c, "instance") == cfg["instance"]
+                and C.setting(c, "deployment") == cfg["revision"]
+                and (C.setting(c, "setup") == "1") == account,
+                "Konto und Index gehören nicht zusammen.",
+            )
+    else:
+        need("index" not in cfg, "Bestehender Index fehlt. Sicherung prüfen.")
+    return account
+
+
+def switch_demo(cfg, sources, values, account):
+    """Publish a complete new index by switching one atomic layout. Keep the demo untouched."""
+    need(
+        cfg["roots"]["main"]["path"] == DEMO
+        and set(cfg["roots"]) == {"main"}
+        and not cfg["quarantine"]
+        and not cfg["delivery"]
+        and "index" not in cfg
+        and sources["roots"]["main"]["path"] != DEMO,
+        "Bibliothek geändert. Nur der Wechsel von der Demo zu eigenen Ordnern ist möglich. "
+        "Bisherige Pfade und Ordner wieder einbinden oder ein separates Projekt verwenden.",
+    )
+    need(cfg["main_ro"] and C.flag("MAIN_RO"), "Demo-Wechsel nur mit MAIN_RO=true.")
+    need(
+        C.database(cfg).is_file() and not C.mode_pending(),
+        "Demo-Index oder offene Freigabe prüfen. Wechsel angehalten.",
+    )
+    with C.db(C.database(cfg)) as c:
+        need(
+            c.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            and not C.setting(c, "attention")
+            and not c.execute("SELECT 1 FROM journal LIMIT 1").fetchone()
+            and not c.execute(
+                "SELECT 1 FROM tasks WHERE status IN ('queued','running') LIMIT 1"
+            ).fetchone()
+            and not c.execute(
+                "SELECT 1 FROM plans WHERE status IN ('queued','running') LIMIT 1"
+            ).fetchone(),
+            "Demo mit offenen Aufträgen, Dateivorgängen oder Sicherheitsstopp. Zuerst die Demo prüfen.",
+        )
+        policy = C.policy(c)
+    new = dict(
+        cfg,
+        **sources,
+        startup=values,
+        instance=secrets.token_hex(16),
+        revision=secrets.token_hex(16),
+        epoch=secrets.token_hex(16),
+        index="library",
+    )
+    # Keep preferences, but never activate automation or deletion from a test configuration.
+    policy.update(
+        secondary=[],
+        variants=[],
+        retention=0,
+        readonly=[
+            name
+            for name, info in new["roots"].items()
+            if info["external"] or name in policy["readonly"]
+        ],
+    )
+    target = C.database(new)
+    C.LOG.info("DEMO · Neuer Index für eigene Ordner. Main bleibt schreibgeschützt.")
+    fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    os.close(fd)
+    C.init_db(new)
+    with C.db(target) as c:
+        if account:
+            C.set_setting(c, "setup", 1)
+        C.save_policy(c, policy)
+        C.event(c, "Wechsel von Demo zu eigenen Ordnern · neuer Index · Automatik aus")
+        c.commit()
+        need(c.execute("PRAGMA quick_check").fetchone()[0] == "ok", "Neuen Index prüfen.")
+    fd = os.open(C.DATA, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    need(
+        paths() == sources and json.loads(V.read(C.LAYOUT)) == cfg,
+        "Einbindungen oder Konfiguration während des Wechsels geändert.",
+    )
+    # No in-place rewrite of the old index. Even an interrupted setup can be retried.
+    V.put(C.LAYOUT, V.dump(new))
+    C.LOG.info(
+        "DEMO · Wechsel abgeschlossen. Konto und Schlüssel bleiben erhalten. Erster Scan vorgemerkt."
+    )
+
+
 def initialize():
     for path in storage().values():
         V.private_dir(path)
@@ -357,37 +542,22 @@ def initialize():
         provision(sources, values)
     else:
         cfg = json.loads(V.read(C.LAYOUT))
-        need(
-            cfg.get("deployment") == "compose" and cfg["key_hashes"] == key_hashes(),
-            "Schlüsselzuordnung prüfen. Keine Dateien ersetzt.",
-        )
-        need(
-            all(cfg[k] == v for k, v in sources.items()),
-            "Bibliothek geändert. Ursprüngliche Pfade und Einbindungen prüfen.",
-        )
-        account = V.home() / "ui/settings.json"
-        if account.exists():
-            V.account()
-            V.reveal("telegram")
-            need(C.DB.is_file(), "Bestehender Index fehlt. Sicherung prüfen.")
+        if not all(cfg[k] == v for k, v in sources.items()):
+            # A stale UI and a scanner must not touch the previous library during publication.
+            fd = os.open(V.home() / "ui", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with C.operation_lock(False):
+                    switch_demo(cfg, sources, values, old_state(cfg))
+            finally:
+                os.close(fd)
         else:
-            code = V.read(V.home() / "ui" / CODE).strip()
-            need(
-                hmac.compare_digest(hashlib.sha256(code).hexdigest(), cfg["bootstrap"]),
-                "Einrichtungscode fehlt oder passt nicht.",
-            )
-        if C.DB.exists():
-            with C.db() as c:
-                need(
-                    C.setting(c, "instance") == cfg["instance"]
-                    and (C.setting(c, "setup") == "1") == account.exists(),
-                    "Konto und Index gehören nicht zusammen.",
-                )
-        approve_mode(cfg)
-        if cfg["startup"] != values:
-            cfg["startup"] = values
-            V.put(C.LAYOUT, V.dump(cfg))
-        C.LOG.info("Vorhandene Einrichtung geprüft · Schlüssel und Daten bleiben erhalten")
+            old_state(cfg)
+            approve_mode(cfg)
+            if cfg["startup"] != values:
+                cfg["startup"] = values
+                V.put(C.LAYOUT, V.dump(cfg))
+            C.LOG.info("Vorhandene Einrichtung geprüft · Schlüssel und Daten bleiben erhalten")
     C.init_db()
     C.LOG.info("BEREIT · Vorbereitung erfolgreich. Der Dienst setup beendet sich regulär.")
 
@@ -411,7 +581,7 @@ def verify_runtime(cfg, role):
             hashlib.sha256(V.read(V.key_file(key))).hexdigest() == cfg["key_hashes"][key],
             "Schlüsselzuordnung prüfen.",
         )
-    if not C.DB.is_file():
+    if not C.database(cfg).is_file():
         raise ValueError("Index fehlt. Projekt über den Einrichtungsdienst prüfen.")
 
 
@@ -419,9 +589,15 @@ def run():
     need(V.gui(), "Die Compose-Vorlage für den Container Manager verwenden.")
     uid = C.integer("PUID", 0, 1, 2147483647)
     gid = C.integer("PGID", 0, 1, 2147483647)
-    bindings(mounts())
-    C.LOG.info("Einbindungen geprüft · richte private PDC-Ordner ein")
-    drop_privileges(uid, gid)
+    rows = mounts()
+    try:
+        bindings(rows)
+        C.LOG.info("Einbindungen geprüft · richte private PDC-Ordner ein")
+        drop_privileges(uid, gid)
+    except (OSError, ValueError):
+        if os.getuid() == 0 and safe_error_directory(rows, uid, gid):
+            become_user(uid, gid)
+        raise
     C.LOG.info("Dienstkonto aktiv · prüfe Fotopfade und Konfiguration")
     fd = os.open(C.LAYOUT.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:

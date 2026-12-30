@@ -206,6 +206,8 @@ def dashboard(c, csrf, q):
         )
         if cfg["roots"]["main"]["path"] == "./demo/main":
             a += "<p>PDC liest nur die Demo. Deine Fotobibliothek bleibt unberührt.</p>"
+        elif cfg.get("index") == "library":
+            a += "<p>Deine eigenen Ordner sind eingebunden. Der Demo-Index bleibt getrennt. Prüfe die Pfade unter Einstellungen, bevor du Dateiaktionen freigibst.</p>"
     elif last:
         text = last["summary"] or (C.setting(c, "progress", "0") + " Gruppen geprüft")
         a += "<p>" + date(last["started"]) + " · " + e(last["status"]) + "<br>" + e(text) + "</p>"

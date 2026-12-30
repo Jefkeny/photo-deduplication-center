@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from support import C, V
+from support import C, V, picture
 
 from pdc import bootstrap as B
-from pdc import settings
+from pdc import scanner, settings
 from pdc.__main__ import report_writer
 
 
@@ -94,6 +94,23 @@ class FirstRun(unittest.TestCase):
         self.assertEqual(directory.stat().st_mode & 0o777, 0o755)
         self.assertTrue(self.code.is_file())
 
+    def test_source_archive_only_zero_byte_markers_allowed(self):
+        for name, path in B.storage().items():
+            (path / ".pdc-empty").touch()
+            path.chmod(0o755)
+            B.secure_empty_bind(name, path, os.getuid(), os.getgid())
+        self.assertTrue(B.uninitialized(C.OUTBOX))
+        B.initialize()
+        B.initialize()
+        self.assertTrue(self.code.is_file())
+        self.assertFalse(B.uninitialized(C.DATA))
+        (C.OUTBOX / ".pdc-empty").write_bytes(b"existing data")
+        self.assertFalse(B.uninitialized(C.OUTBOX))
+        sample = self.root / "sample"
+        sample.mkdir()
+        (sample / ".pdc-empty").symlink_to(C.OUTBOX / ".pdc-empty")
+        self.assertFalse(B.uninitialized(sample))
+
     def test_never_adopt_foreign_or_writable_or_linked_bind(self):
         C.DATA.chmod(0o755)
         with self.assertRaises(ValueError):
@@ -124,6 +141,144 @@ class FirstRun(unittest.TestCase):
         self.assertTrue(C.layout()["startup"]["PDC_IMAGE"].endswith(":" + B.__version__))
         with C.db() as c:
             self.assertEqual(C.setting(c, "setup"), "1")
+
+    def change_sources(self, full=True):
+        (C.PHOTOS / "main").rename(C.PHOTOS / "old-demo")
+        C.TARGET.mkdir(parents=True)
+        if full:
+            self.full()
+        else:
+            os.environ["MAIN"] = "/volume1/photo/"
+
+    def test_demo_to_main_and_secondary_isolated_and_repeatable(self):
+        B.initialize()
+        password = self.account()
+        demo = picture(3)
+        (C.PHOTOS / "main" / "A.jpg").write_bytes(demo)
+        (C.PHOTOS / "main" / "B.jpg").write_bytes(demo)
+        self.assertEqual(scanner.scan(), "done")
+        old = C.layout()
+        old_index = C.database()
+        with C.db() as c:
+            self.assertEqual(
+                c.execute("SELECT COUNT(*) FROM pairs WHERE kind='exact'").fetchone()[0], 1
+            )
+            C.save_policy(
+                c, dict(C.policy(c), retention=30, zoom=2.2, variants=["resolution"], age=0)
+            )
+        keys = B.key_hashes()
+        cred = (V.home() / "telegram/access.enc").read_bytes()
+        self.change_sources()
+        new = picture(4)
+        src = C.PHOTOS / "s1" / "B.jpg"
+        main = C.PHOTOS / "main" / "A.jpg"
+        for path in (src, main):
+            path.write_bytes(new)
+        B.initialize()
+        current = C.layout()
+        self.assertNotEqual(old["instance"], current["instance"])
+        self.assertNotEqual(old["epoch"], current["epoch"])
+        self.assertNotEqual(old_index, C.database())
+        self.assertTrue(V.check_password(password))
+        self.assertEqual(cred, (V.home() / "telegram/access.enc").read_bytes())
+        self.assertEqual(keys, B.key_hashes())
+        for role in ("web", "writer", "scanner"):
+            B.verify_runtime(current, role)
+        with C.db() as c:
+            self.assertEqual(C.setting(c, "setup"), "1")
+            self.assertEqual(C.setting(c, "active"), "manual")
+            self.assertFalse(C.setting(c, "verified"))
+            self.assertEqual(C.setting(c, "scan"), "1")
+            self.assertEqual(C.policy(c)["zoom"], 2.2)
+            for key in ("secondary", "retention", "variants"):
+                self.assertFalse(C.policy(c)[key])
+            for table in ("files", "pairs", "runs", "plans", "tasks", "journal"):
+                self.assertIsNone(c.execute("SELECT 1 FROM " + table).fetchone())
+            report_writer(c, current)
+        self.assertEqual(scanner.scan(), "done")
+        with C.db() as c:
+            self.assertEqual(
+                c.execute("SELECT a,b FROM pairs WHERE kind='exact'").fetchone()["a"], "main/A.jpg"
+            )
+            self.assertIsNone(c.execute("SELECT 1 FROM tasks").fetchone())
+        B.initialize()
+        self.assertEqual(C.layout(), current)
+        with C.db(old_index) as c:
+            self.assertEqual(C.setting(c, "instance"), old["instance"])
+            self.assertEqual(c.execute("SELECT count(*) FROM files").fetchone()[0], 2)
+        for path in (src, main):
+            self.assertEqual(path.read_bytes(), new)
+        self.assertEqual((C.PHOTOS / "old-demo" / "A.jpg").read_bytes(), demo)
+        self.assertEqual(list(C.QUARANTINE.iterdir()), [])
+        os.environ["SECONDARY_1"] = "/volume1/other"
+        with self.assertRaisesRegex(ValueError, "Bibliothek geändert"):
+            B.initialize()
+        self.assertEqual(C.layout(), current)
+
+    def test_demo_switch_before_registration_keeps_code(self):
+        B.initialize()
+        code = self.code.read_bytes()
+        self.change_sources(False)
+        B.initialize()
+        self.assertEqual(C.layout()["roots"]["main"]["path"], "/volume1/photo")
+        self.assertEqual(code, self.code.read_bytes())
+        with C.db() as c:
+            self.assertFalse(C.setting(c, "setup"))
+        self.account()
+        B.initialize()
+        current = C.database()
+        current.rename(current.with_suffix(".backup"))
+        with self.assertRaisesRegex(ValueError, "Index fehlt"):
+            B.initialize()
+        self.assertFalse(current.exists())
+
+    def test_demo_switch_power_failure_leaves_old_layout(self):
+        B.initialize()
+        password = self.account()
+        old = C.LAYOUT.read_bytes()
+        self.change_sources(False)
+        original = V.put
+
+        def fail_layout(path, data):
+            if path == C.LAYOUT:
+                raise OSError("test failure before commit")
+            original(path, data)
+
+        with patch.object(V, "put", side_effect=fail_layout), self.assertRaises(OSError):
+            B.initialize()
+        self.assertEqual(C.LAYOUT.read_bytes(), old)
+        self.assertEqual(C.database(), C.DB)
+        with C.db() as c:
+            self.assertEqual(C.setting(c, "setup"), "1")
+        B.initialize()
+        self.assertTrue(V.check_password(password))
+        self.assertTrue(C.database().is_file())
+        self.assertNotEqual(C.database(), C.DB)
+
+    def test_demo_switch_denies_busy_dangerous_or_wrong_state(self):
+        B.initialize()
+        self.account()
+        old = C.LAYOUT.read_bytes()
+        self.change_sources()
+        with patch.dict(os.environ, MAIN_RO="false"), self.assertRaisesRegex(ValueError, "MAIN_RO"):
+            B.initialize()
+        with C.operation_lock(False), self.assertRaises(BlockingIOError):
+            B.initialize()
+        with C.db() as c:
+            C.set_setting(c, "attention", "Stop")
+        with self.assertRaisesRegex(ValueError, "Sicherheitsstopp"):
+            B.initialize()
+        with C.db() as c:
+            C.set_setting(c, "attention", "")
+            c.execute("INSERT INTO tasks(status) VALUES('queued')")
+        with self.assertRaisesRegex(ValueError, "Aufträgen"):
+            B.initialize()
+        with C.db() as c:
+            C.set_setting(c, "instance", "wrong")
+        with self.assertRaisesRegex(ValueError, "gehören nicht"):
+            B.initialize()
+        self.assertEqual(C.LAYOUT.read_bytes(), old)
+        self.assertEqual(list(C.DATA.glob("library-*")), [])
 
     def test_blank_install_preserves_code_and_keys_then_restarts_after_login(self):
         with self.assertLogs("pdc", level="INFO") as log:

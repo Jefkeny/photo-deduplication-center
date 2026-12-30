@@ -1,5 +1,6 @@
 """Telegram notifier: exclusively sanitized outbox, no photo or inventory mount."""
 
+import fcntl
 import json
 import logging
 import os
@@ -45,11 +46,38 @@ TEXT = {
 }
 
 
+def scanner_online(folder):
+    """Scanner holds the exclusive directory lock for the lifetime of its process."""
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+    finally:
+        os.close(fd)
+
+
+def allowed(folder):
+    return not vault.gui() or scanner_online(folder)
+
+
 def loop():
     folder = Path(os.getenv("OUTBOX_ROOT", "/outbox"))
+    waiting = False
     while True:
-        (folder / "heartbeat").touch()
         try:
+            if not allowed(folder):
+                if not waiting:
+                    LOG.warning("Versand pausiert · Scanner nicht aktiv. Setup und Scanner prüfen.")
+                    waiting = True
+                time.sleep(5)
+                continue
+            if waiting:
+                LOG.info("Scanner wieder aktiv · prüfe Meldungen")
+                waiting = False
+            (folder / "heartbeat").touch()
             cred = vault.reveal("telegram")
             if cred["token"] and cred["chat"]:
                 for file in sorted(folder.glob("*.json"))[:8]:
@@ -61,6 +89,8 @@ def loop():
                         or type(when) != int
                     ):
                         continue
+                    if not allowed(folder):
+                        break
                     if 0 <= time.time() - when < 86400:
                         send(cred["token"], cred["chat"], "PDC · " + TEXT[key] + " · " + str(n))
                     file.unlink()

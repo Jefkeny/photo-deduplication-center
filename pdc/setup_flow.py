@@ -121,7 +121,7 @@ def handle(env, path, f, nonce, respond, redirect):
         with guard(op in ACTIONS) as acquired:
             if not acquired:
                 return respond(UI.frame("", PROGRESS, refresh_setup=True))
-            if not C.DB.is_file():
+            if not C.database().is_file():
                 raise RuntimeError("Index fehlt")
             with C.db() as c:
                 ready = C.setting(c, "setup") == "1"

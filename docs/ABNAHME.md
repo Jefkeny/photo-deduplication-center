@@ -1,4 +1,4 @@
-# Persönliche Abnahme · PDC 2.0.0-rc.3
+# Persönliche Abnahme · PDC 2.0.0-rc.4
 
 **Nur mit einem neuen Testbestand.** Die folgenden Schritte sind ein Prüfplan auf dem Zielgerät. Noch kein Schritt gilt dort als bestanden. Notiere Datum, DSM- und Container-Manager-Version, CPU-Architektur, verfügbaren Speicher, Status und Nachweis. Vergleiche bei Dateiaktionen die SHA-256-Werte aller Bestandteile vorher und nachher. Bei Abweichungen sofort pausieren.
 
@@ -17,6 +17,9 @@
 | A02 | Browser privat öffnen, Code aus `config/ui/Einrichtungscode.txt` eingeben und Konto anlegen | Kein privater Bibliothekspfad vor dem richtigen Code. Danach eigene PDC-Anmeldung. Keine Bildvorschau ohne Sitzung. | UNVERIFIED |
 | A02a | Code in zwei Fenstern eingeben und Abschluss doppelt anklicken | Nur ein aktives Formular und ein Konto. Zweites Fenster zeigt den Stand und wechselt zur Anmeldung. Nach Abschluss führen Zurück, Neuladen und alter Code zu keiner erneuten Einrichtung. | UNVERIFIED |
 | A02b | Sofort anmelden und ersten Vergleich im Demoordner abwarten | Speichern und Fotovergleich sind erkennbar getrennt. Übersicht zeigt bei laufender Prüfung den Ladebalken. Mit den zwei Demo-JPEGs entsteht genau ein exaktes Paar. Beide Dateien bleiben unverändert. | UNVERIFIED |
+| A02c | Nach Demo-Scan Projekt stoppen, sichern, auf eigene Testpfade mit `MAIN_RO=true` wechseln und Container neu erstellen | Bisheriges Konto funktioniert. Eigener Index ohne Demo-Treffer. Keine alten Aufträge oder automatischen Verschiebungen. Neustart behält den neuen Index. | UNVERIFIED |
+| A02d | Bei einer separaten Demo mit Secondary vorübergehend `TARGET` leer lassen | `setup` stoppt. `data/setup.log` nennt die fehlende Angabe. Keine Folgedienste starten aus dem gestoppten Zustand. Nach Korrektur startet das Projekt. | UNVERIFIED |
+| A02e | In der File Station die aktuellen Startmeldungen prüfen, danach den Scanner stoppen | Fünf private Logdateien. Bei gestopptem Scanner pausiert der Benachrichtigungsdienst. Anzeige im DSM-Protokoll getrennt prüfen. | UNVERIFIED |
 | A03 | Manuell scannen und wiederholen | Main-Paare und quellübergreifende Vergleiche sichtbar. Kein Main-Foto verändert. Unveränderte Medien nutzen den Cache. | UNVERIFIED |
 | A04 | Vergleich groß öffnen, Zoom verändern und Smartphone prüfen | Grün und Rot mit Beschriftung. Am Desktop nebeneinander, auf schmalem Display untereinander. | UNVERIFIED |
 | A05 | Simulation aktivieren und exakte Secondary-Automatik einschalten | Vor Freigabe bleibt A am Ort. Nach Bestätigung verschwindet nur die passende Secondary-Kopie in die Quarantäne. Beide Main-Kopien bleiben. | UNVERIFIED |

@@ -165,7 +165,9 @@ def setup(csrf, ticket, previous=None):
                 lib + " · Exakte Kopien von Main automatisch in Quarantäne verschieben",
                 bool(previous.get("auto_" + lib))
                 if previous
-                else not (r.get("external") or G.catalog_path(r["path"])),
+                else not (
+                    cfg.get("index") == "library" or r.get("external") or G.catalog_path(r["path"])
+                ),
             )
             text += pick(
                 "lock_" + lib,
@@ -206,7 +208,7 @@ def page(c, csrf):
     )
     a += "<p>Nur der Writer darf nach einer Freigabe in das Importziel schreiben. Web und Scanner bleiben schreibgeschützt.</p>"
     if V.gui():
-        a += "<p>Die Ordner sind an dieses Projekt gebunden. Für einen anderen Testbestand einen neuen, getrennten Projektordner verwenden.</p>"
+        a += "<p>Die Ordner sind an dieses Projekt gebunden. Aus der Demo kannst du einmal zu eigenen Ordnern wechseln. Dafür das Projekt stoppen, sichern und mit den neuen Pfaden und MAIN_RO=true neu erstellen. Bereits verbundene eigene Bibliotheken bleiben geschützt.</p>"
     else:
         a += "<p>Für neue Einbindungen die Pfade auf dem Host in der .env anpassen und reconfigure ausführen.</p>"
     host_labels = {

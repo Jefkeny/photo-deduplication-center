@@ -1,13 +1,12 @@
 """Non-root container entry points. One scanner, one writer, one authenticated Web worker."""
 
-import logging
 import os
 import re
 import sys
 import time
 from pathlib import Path
 
-from . import __version__
+from . import bootstrap, diagnostics
 from . import core as C
 
 
@@ -17,8 +16,6 @@ def validate(role):
         raise ValueError("Keine Root-Kennung zulässig.")
     mounts = {l.split()[4] for l in Path("/proc/self/mountinfo").read_text().splitlines()}
     if C.vault.gui():
-        from . import bootstrap
-
         bootstrap.verify_runtime(cfg, role)
     required = {str(C.PHOTOS / n) for n in cfg["roots"]}
     if cfg["quarantine"] and role in ("writer", "web"):
@@ -178,6 +175,18 @@ def loop(role):
         time.sleep(4 if role == "writer" else 10)
 
 
+def scanner_loop():
+    # The notifier can check liveness even when Compose retained the old notify container.
+    import fcntl
+
+    fd = os.open(C.OUTBOX, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        loop("scanner")
+    finally:
+        os.close(fd)
+
+
 def main():
     os.umask(0o077)
     role = sys.argv[1]
@@ -192,17 +201,17 @@ def main():
                 raise SystemExit(1)
         else:
             p = C.OUTBOX / "heartbeat" if name == "notify" else C.DATA / ("heartbeat-" + name)
-            if not 0 <= time.time() - p.stat().st_mtime < 300:
+            if name == "notify" and C.vault.gui():
+                from .notify import scanner_online
+
+                if not scanner_online(C.OUTBOX):
+                    raise SystemExit(1)
+            if not p.is_file() or not 0 <= time.time() - p.stat().st_mtime < 300:
                 raise SystemExit(1)
         return
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [PDC " + __version__ + "] [" + role + "] %(levelname)s · %(message)s",
-    )
+    diagnostics.configure(role)
     C.LOG.info("START · Rechte und Dienste prüfen")
     if role == "setup":
-        from . import bootstrap
-
         bootstrap.run()
         return
     if os.getuid() == 0 or os.getgid() == 0:
@@ -225,6 +234,7 @@ def main():
     C.init_db()
     if role == "web":
         C.LOG.info("Webstart · Port 8080")
+        os.environ["PDC_WEB_WORKER"] = "1"
         os.execvp(
             "gunicorn",
             [
@@ -245,22 +255,31 @@ def main():
                 "pdc.web:application",
             ],
         )
-    loop(role)
+    if role == "scanner" and C.vault.gui():
+        scanner_loop()
+    else:
+        loop(role)
 
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as e:  # noqa: BLE001 - process entry point
-        C.LOG.error(
-            "STARTFEHLER · %s · %s",
-            type(e).__name__,
-            str(e)
-            if isinstance(e, ValueError)
-            else (
-                "PDC-Projektordner, PUID/PGID und private Zugriffsrechte prüfen."
-                if sys.argv[1:2] == ["setup"]
-                else "Konfiguration und Berechtigungen prüfen."
-            ),
-        )
+        if isinstance(e, bootstrap.SetupError):
+            message = str(e)
+        elif isinstance(e, BlockingIOError):
+            message = (
+                "Projekt noch in Benutzung. Alle zugehörigen Dienste stoppen und erneut starten."
+            )
+        elif isinstance(e, PermissionError):
+            message = "Dienstkonto, private Ordner und DSM-Berechtigungen prüfen."
+        elif isinstance(e, FileNotFoundError):
+            message = "Einbindung, Schlüssel oder Index fehlt. Projektordner und Sicherung prüfen."
+        elif isinstance(e, OSError):
+            message = f"Dateisystem prüfen. Betriebssystemfehler {e.errno}."
+        elif sys.argv[1:2] == ["setup"]:
+            message = "Startwerte in .env, private Ordner, Schlüssel und Index prüfen."
+        else:
+            message = "Konfiguration, Einbindungen und Berechtigungen prüfen."
+        C.LOG.error("STARTFEHLER · %s · %s", type(e).__name__, message)
         sys.exit(1)

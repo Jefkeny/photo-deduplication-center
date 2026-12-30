@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import sqlite3
 import stat
@@ -95,8 +96,21 @@ def journal_mode(version):
     )
 
 
-def connect():
-    c = sqlite3.connect(DB, timeout=60)
+def database(cfg=None):
+    """Only a successful demo transition selects a new index. Never accept a path from JSON."""
+    if not vault.gui():
+        return DB
+    cfg = layout() if cfg is None else cfg
+    if "index" not in cfg:
+        return DB
+    revision = cfg["revision"]
+    if cfg["index"] != "library" or not re.fullmatch("[a-f0-9]{32}", revision):
+        raise ValueError("Unbekannte Indexzuordnung. Sicherung prüfen.")
+    return DATA / f"library-{revision}.sqlite3"
+
+
+def connect(path=None):
+    c = sqlite3.connect(database() if path is None else path, timeout=60)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA busy_timeout=60000")
     c.execute("PRAGMA trusted_schema=OFF")
@@ -108,8 +122,8 @@ def connect():
 
 
 @contextlib.contextmanager
-def db():
-    c = connect()
+def db(path=None):
+    c = connect(path)
     try:
         yield c
         c.commit()
@@ -304,9 +318,10 @@ def sign(value, key="jobs"):
     return hmac.digest(vault.read(vault.key_file(key)), canonical(value).encode(), "sha256").hex()
 
 
-def init_db():
+def init_db(cfg=None):
+    cfg = cfg or layout()
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (DATA / "schema.lock").open("a") as lock, db() as c:
+    with (DATA / "schema.lock").open("a") as lock, db(database(cfg)) as c:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if c.execute("PRAGMA user_version").fetchone()[0] not in (0, 200):
             raise RuntimeError("Datenbankversion passt nicht. Eigene Neuinstallation erforderlich.")
@@ -317,11 +332,11 @@ def init_db():
         c.executescript(SCHEMA)
         if c.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise RuntimeError("SQLite-Integrität prüfen.")
-        if setting(c, "instance", layout()["instance"]) != layout()["instance"]:
+        if setting(c, "instance", cfg["instance"]) != cfg["instance"]:
             raise RuntimeError("Falsche Installation oder Datenbank.")
-        set_setting(c, "instance", layout()["instance"])
-        if setting(c, "deployment") != layout()["revision"]:
-            set_setting(c, "deployment", layout()["revision"])
+        set_setting(c, "instance", cfg["instance"])
+        if setting(c, "deployment") != cfg["revision"]:
+            set_setting(c, "deployment", cfg["revision"])
             set_setting(c, "verified", "")
             set_setting(c, "reconcile", 1)
             set_setting(c, "scan", 1)

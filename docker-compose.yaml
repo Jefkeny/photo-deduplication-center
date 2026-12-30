@@ -1,5 +1,5 @@
 # PDC · Docker Compose V2. Nur .env anpassen. Kein Build und kein Host-Skript.
-x-image: &image ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.3
+x-image: &image ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.4
 x-web: &web
   WEB_BIND_IP: "${WEB_BIND_IP:-127.0.0.1}"
   WEB_PORT: "${WEB_PORT:-8096}"
@@ -14,10 +14,12 @@ x-base: &base
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   network_mode: none
-  logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  # Standard-Protokolltreiber des Hosts für die DSM-Protokollansicht verwenden.
   mem_limit: 1g
 x-service: &service
   <<: *base
+  # Nur setup lädt das gemeinsame Image. Die vier Dienste verwenden den lokalen Download.
+  pull_policy: never
   depends_on: {setup: {condition: service_completed_successfully}}
   user: "${PUID:-1026}:${PGID:-100}"
   restart: unless-stopped
@@ -114,6 +116,9 @@ services:
   notify:
     <<: *service
     command: [notify]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      scanner: {condition: service_healthy}
     environment: {PDC_GUI: "1"}
     network_mode: bridge
     healthcheck: {<<: *health, test: ["CMD", "python", "-m", "pdc", "health", "notify"]}

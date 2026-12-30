@@ -13,7 +13,7 @@ from urllib.parse import parse_qs
 
 from PIL import Image
 
-from . import auth, login, setup_flow
+from . import auth, diagnostics, login, setup_flow
 from . import core as C
 from . import plans as P
 from . import quality as Q
@@ -21,6 +21,10 @@ from . import settings as S
 from . import vault as V
 from . import views as UI
 from . import writer as W
+
+if os.getenv("PDC_WEB_WORKER") == "1":
+    diagnostics.configure("web")
+    C.LOG.info("BEREIT · Weboberfläche gestartet")
 
 DECODE = threading.Semaphore(1)
 PAGES = {

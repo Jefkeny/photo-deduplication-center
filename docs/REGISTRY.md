@@ -1,6 +1,6 @@
-# GitHub Container Registry · PDC 2.0.0-rc.3
+# GitHub Container Registry · PDC 2.0.0-rc.4
 
-Alle Dienste laufen mit demselben Image `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.3`. Die [Projektdatei](../docker-compose.yaml) verwendet das feste Tag mit `pull_policy: missing`. Ein lokaler Build ist nicht erforderlich. Der Container Manager ruft beim ersten Start das passende Image ab. Die Fortschrittsanzeige kann mehrere Meldungen zur selben Schicht anzeigen.
+Alle Dienste laufen mit demselben Image `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.4`. In der [Projektdatei](../docker-compose.yaml) lädt nur `setup` bei Bedarf das gemeinsame Image mit `pull_policy: missing`. Die vier weiteren Dienste verwenden das lokal vorhandene Image mit `pull_policy: never`. Ein lokaler Build ist nicht erforderlich. Der Container Manager ruft beim ersten Start das passende Image ab. Die Fortschrittsanzeige kann mehrmals denselben Downloadfortschritt melden. Die Anzahl paralleler Schicht-Downloads wird vom [Docker-Dienst](https://docs.docker.com/reference/cli/docker/image/pull/#concurrent-downloads) festgelegt. PDC ändert keine systemweiten Einstellungen. Bei einem extern erzwungenen Download kann ein Verwaltungsprogramm die Compose-Vorgabe überschreiben.
 
 [Einrichtung ohne SSH](README.md) · [Container-Paket](https://github.com/users/Jefkeny/packages/container/package/photo-deduplication-center) · [Workflow](../.github/workflows/publish.yml) · [Ergebnisse](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml)
 
@@ -15,7 +15,7 @@ Der [Veröffentlichungslauf für 2.0.0-rc.3](https://github.com/Jefkeny/photo-de
 
 ## Bestehende Installationen
 
-Ein bestehendes Projekt aus der direkten Container-Manager-Vorlage 2.0.0-rc.2 kann nach der [Anleitung](README.md) mit denselben Daten weitergeführt werden.
+Ein bestehendes Projekt aus der direkten Container-Manager-Vorlage RC2 oder RC3 kann nach der [Anleitung](README.md) mit denselben Daten weitergeführt werden.
 
 Die separate Variante mit `scripts/host.py` verwendete einzelne Dateien als Einbindungen. Die neue Container-Manager-Vorlage bindet private Verzeichnisse ein. Diese Datenstrukturen sind nicht direkt austauschbar. Bei einem fehlgeschlagenen Erststart einen neuen leeren Projektordner für die Abnahme verwenden. Frühere Konfiguration, Quarantäne, Datenbanken und Schlüssel zunächst unabhängig sichern. Eine bestehende Installation mit Aufgabenplaner bleibt bei der [Host-Variante](HOST.md).
 

@@ -1,6 +1,6 @@
-# Photo Deduplication Center · 2.0.0-rc.3
+# Photo Deduplication Center · 2.0.0-rc.4
 
-PDC vergleicht deine Fotobibliotheken auf dem eigenen Server. Einrichtungsdienst und vier laufende Dienste nutzen das gemeinsame Image aus der GitHub Container Registry. **2.0.0-rc.3 ist eine Abnahmeversion.** Starte in einem eigenen Ordner mit Testkopien. Die Freigabe für eine produktive Synology-Photos-Bibliothek steht aus.
+PDC vergleicht deine Fotobibliotheken auf dem eigenen Server. Einrichtungsdienst und vier laufende Dienste nutzen das gemeinsame Image aus der GitHub Container Registry. **2.0.0-rc.4 ist eine Abnahmeversion.** Starte in einem eigenen Ordner mit Testkopien. Die Freigabe für eine produktive Synology-Photos-Bibliothek steht aus.
 
 [Image und Download prüfen](docs/REGISTRY.md) · [GitHub Actions](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml) · [GitHub Packages](https://github.com/users/Jefkeny/packages/container/package/photo-deduplication-center)
 
@@ -24,11 +24,17 @@ PDC vergleicht alle eingebundenen Bibliotheken lokal. Die Übersicht zeigt ident
 
 Zu einer Aufnahme gehörende Dateien werden gemeinsam behandelt. Neben JPEG und PNG kann PDC unter anderem lesbare HEIC-Bilder vergleichen. Für Kamera-RAW und Videos gibt es einen Dateivergleich. Die [Formatgrenzen](docs/SICHERHEIT.md) sind für Live Photos und externe Kataloge besonders wichtig.
 
+## Vom Demoordner zur Fotobibliothek
+
+Stoppe und sichere das gesamte Projekt. Übernimm die vollständige [Compose-Vorlage](docker-compose.yaml) und trage in deiner bestehenden `.env` den absoluten Hauptordner mit `MAIN_RO=true` ein. Erstelle die Container im selben Projekt neu. Dein Konto bleibt erhalten, die bisherige Demo und ihr Index bleiben getrennt. Diesen Wechsel kannst du einmal vornehmen. [Anleitung für bestehende Projekte](docs/README.md#von-der-demo-zu-eigenen-ordnern-wechseln)
+
+Bei Startfehlern findest du die Meldungen über die File Station in `data/setup.log`. [Protokolle aller Dienste](docs/README.md#protokolle-ohne-ssh)
+
 ## Synology Container Manager · Installation ohne SSH
 
 1. Entpacke die [Projektdateien](https://github.com/Jefkeny/photo-deduplication-center/archive/refs/heads/main.zip) in einen neuen, geschützten Ordner. Wähle die Ebene, in der `docker-compose.yaml` und `demo` liegen. Falls DSM leere Ordner nicht anlegt, bereite die [neun privaten Ordner](docs/README.md#1-projekt-vorbereiten) vor.
 2. Speichere `.env.example` als `.env`, sofern diese Datei noch fehlt. Trage unter `WEB_BIND_IP` die lokale NAS-Adresse ein. Prüfe Port und Dienstkonto. Mit `MAIN=./demo/main` bleibt die echte Fotobibliothek getrennt.
-3. Erstelle im Container Manager ein Projekt mit der vorhandenen [docker-compose.yaml](docker-compose.yaml). PDC lädt `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.3`. Der Dienst `setup` legt die geschützte Einrichtung an und endet regulär mit Code 0.
+3. Erstelle im Container Manager ein Projekt mit der vorhandenen [docker-compose.yaml](docker-compose.yaml). PDC lädt `ghcr.io/jefkeny/photo-deduplication-center:2.0.0-rc.4`. Der Dienst `setup` legt die geschützte Einrichtung an und endet regulär mit Code 0.
 4. Öffne in der File Station `config/ui/Einrichtungscode.txt`. Rufe PDC an der gewählten Adresse auf und lege mit dem einmaligen Code dein Konto an. Öffne nur ein Formular und wähle einmal **Einrichtung abschließen**.
 5. Nach dem Speichern öffnet sich die Anmeldung. Verwende Benutzername und Passwort. Du kannst dich sofort anmelden. Der erste Fotovergleich läuft im Hintergrund.
 

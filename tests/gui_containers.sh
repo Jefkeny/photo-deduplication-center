@@ -20,7 +20,7 @@ cleanup(){
 }
 trap cleanup EXIT
 start(){
-  "${compose[@]}" up -d --no-build --pull never
+  "${compose[@]}" up -d --no-build
   test "$(docker inspect --format '{{.State.ExitCode}}' "$("${compose[@]}" ps -aq setup)")" = 0
   for i in {1..65}; do
     ids=$("${compose[@]}" ps -q web writer scanner notify)
@@ -34,6 +34,13 @@ start(){
 }
 test ! -e config && test ! -e keys && test ! -e data && test ! -e outbox
 start
+for log in data/{setup,web,scanner,writer}.log outbox/notify.log; do
+  sudo grep -q 'START ·' "$log"
+  test "$(sudo stat -c '%a:%u:%g' "$log")" = "600:1026:100"
+done
+sudo grep -q 'BEREIT' data/setup.log
+sudo grep -q 'Weboberfläche gestartet' data/web.log
+echo "PASS five private logs including setup and web worker"
 sudo test -d config/telegram
 sudo test -f config/meta/layout.json
 sudo test -s config/ui/Einrichtungscode.txt
@@ -64,6 +71,10 @@ cd "$other"
 # Simulate a NAS archive extractor recreating all private binds for the service UID at 0755.
 runtime=(data outbox config/{meta,ui,switch,telegram} keys/{jobs,switch,telegram})
 mkdir -p "${runtime[@]}"
+for dir in "${runtime[@]}"; do
+  test -f "$repo/$dir/.pdc-empty" && test ! -s "$repo/$dir/.pdc-empty"
+  cp "$repo/$dir/.pdc-empty" "$dir/"
+done
 chmod 755 "${runtime[@]}"
 start
 for dir in "${runtime[@]}"; do
@@ -73,3 +84,60 @@ echo "PASS extracted empty 0755 binds restricted to 0700 with original UID:GID"
 "${compose[@]}" exec -T writer python -c 'import os; assert os.statvfs("/libraries/main").f_flag & os.ST_RDONLY; assert all(not os.statvfs(p).f_flag & os.ST_RDONLY for p in ("/libraries/s1","/quarantine","/delivery"))'
 "${compose[@]}" exec -T scanner python -c 'import os; assert all(os.statvfs(p).f_flag & os.ST_RDONLY for p in ("/libraries/s1","/libraries/main")); assert not os.path.exists("/run/secrets/switch")'
 echo "PASS secondary, target, quarantine and read-only mounts"
+
+"${compose[@]}" down --timeout 20
+
+# Previous public image, pinned by manifest. This is also a cold pull using only setup.
+previous="ghcr.io/jefkeny/photo-deduplication-center@sha256:7292b5c57c0cf267dadcfb98d73fc44146e1774cdf1e30d62ddd804e0f770293"
+upgrade="$work/volume1/docker/PDC-upgrade"
+mkdir -p "$upgrade"
+cp -R demo "$upgrade/"
+sed "s|^x-image: .*|x-image: \\&image $previous|" docker-compose.yaml > "$upgrade/docker-compose.yaml"
+sed -e "s|^PUID=.*|PUID=$(id -u)|" -e "s|^PGID=.*|PGID=$(id -g)|" "$repo/.env.example" > "$upgrade/.env"
+cd "$upgrade"
+start
+"${compose[@]}" exec -T web python - < "$repo/tests/gui_login.py"
+"${compose[@]}" exec -T web python -c 'from PIL import Image; import sys; Image.new("RGB",(42,32),"navy").save(sys.stdout.buffer,format="JPEG")' > "$work/main/A.jpg"
+cp "$work/main/A.jpg" "$work/secondary/B.jpg"
+"${compose[@]}" down --timeout 20
+sha256sum config/ui/settings.json config/telegram/access.enc keys/{jobs/pdc_jobs,telegram/pdc_telegram,switch/pdc_switch} "$work/main/A.jpg" "$work/secondary/B.jpg" > "$work/before-switch"
+cp "$repo/docker-compose.yaml" .
+# Missing import target must be diagnosed, without starting dependent services.
+sed 's/^TARGET=.*/TARGET=/' "$other/.env" > .env
+if "${compose[@]}" up -d --no-build; then
+  echo "Expected setup to refuse incomplete import configuration"
+  exit 1
+fi
+grep -q 'STARTFEHLER.*QUARANTINE und TARGET' data/setup.log
+test -z "$("${compose[@]}" ps -q --status running web writer scanner notify)"
+sha256sum --quiet -c "$work/before-switch"
+echo "PASS incomplete configuration logged in File Station path, dependents stopped"
+"${compose[@]}" down --timeout 20
+cp "$other/.env" .env
+start
+grep -q 'Wechsel abgeschlossen' data/setup.log
+sha256sum --quiet -c "$work/before-switch"
+curl -fsSL http://127.0.0.1:8096/ | grep -Fq 'Benutzername'
+"${compose[@]}" exec -T web python - <<'PYTHON'
+import time
+from pdc import core as C
+assert C.database() != C.DB and C.DB.is_file()
+for _ in range(60):
+    with C.db() as c:
+        assert C.setting(c, "setup") == "1"
+        assert not C.policy(c)["secondary"] and C.policy(c)["retention"] == 0
+        if C.setting(c,"verified"):
+            assert c.execute("SELECT COUNT(*) FROM pairs WHERE active=1 AND kind='exact'").fetchone()[0]==1
+            assert not c.execute("SELECT 1 FROM tasks").fetchone()
+            assert c.execute("PRAGMA quick_check").fetchone()[0]=="ok"
+            break
+    time.sleep(1)
+else:
+    raise RuntimeError("Initial photo comparison did not finish")
+PYTHON
+"${compose[@]}" stop scanner
+"${compose[@]}" exec -T notify python -c 'from pdc import notify,core; assert not notify.allowed(core.OUTBOX)'
+"${compose[@]}" down --timeout 20
+start
+sha256sum --quiet -c "$work/before-switch"
+echo "PASS single pull, RC3 demo to real test mounts, separate index, no auto tasks, scanner gate, restart"

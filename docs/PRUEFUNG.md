@@ -1,4 +1,8 @@
-# Prüfprotokoll · PDC 2.0.0-rc.3
+# Prüfprotokoll · PDC 2.0.0-rc.4
+
+Die [neuen Abnahmeschritte](ABNAHME.md) prüfen den Wechsel aus der Demo, die Diagnose bei einem Startabbruch und das Verhalten von `notify`. Die [Docker-Prüfung](https://github.com/Jefkeny/photo-deduplication-center/actions/workflows/publish.yml) läuft bei der Veröffentlichung. Die physische Synology-Abnahme bleibt offen.
+
+## Frühere Prüfung · PDC 2.0.0-rc.3
 
 ## Ersteinrichtung und erster Vergleich
 

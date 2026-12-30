@@ -149,6 +149,8 @@ def direct(secondary):
             assert "pids_limit" not in service and "cpus" not in service
             assert bool(service.get("ports")) == (role == "web")
             assert service["environment"]["PDC_GUI"] == "1"
+            assert "logging" not in service
+            assert service["pull_policy"] == ("missing" if role == "setup" else "never")
             mounts = {e["target"]: e for e in service["volumes"]}
             for target, bind in mounts.items():
                 assert bind["type"] == "bind"
@@ -176,6 +178,7 @@ def direct(secondary):
             assert service["user"] == "1026:100" and not service.get("cap_add")
             assert service["depends_on"]["setup"]["condition"] == "service_completed_successfully"
             if role == "notify":
+                assert service["depends_on"]["scanner"]["condition"] == "service_healthy"
                 assert set(mounts) == {"/config/telegram", "/run/secrets/telegram", "/outbox"}
             else:
                 assert mounts["/config/meta"]["read_only"]
